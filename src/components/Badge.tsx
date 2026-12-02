@@ -1,3 +1,4 @@
+import { Flag, Timer, CalendarClock } from "lucide-react";
 import type { Priority, Urgency } from "@/lib/types";
 
 const LEVEL_STYLES: Record<Priority | Urgency, string> = {
@@ -14,12 +15,14 @@ export function LevelBadge({
   kind: "Priority" | "Urgency";
   level: Priority | Urgency;
 }) {
+  const Icon = kind === "Urgency" ? Timer : Flag;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${LEVEL_STYLES[level]}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset ${LEVEL_STYLES[level]}`}
       title={`${kind}: ${level}`}
     >
-      {kind === "Urgency" ? "⏱" : "★"} {level}
+      <Icon className="h-3 w-3" strokeWidth={2.5} aria-hidden />
+      {level}
     </span>
   );
 }
@@ -34,7 +37,10 @@ const DUE_TONE_STYLES: Record<string, string> = {
 
 export function DueBadge({ label, tone }: { label: string; tone: string }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${DUE_TONE_STYLES[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${DUE_TONE_STYLES[tone]}`}
+    >
+      {tone !== "none" && <CalendarClock className="h-3 w-3" strokeWidth={2.5} aria-hidden />}
       {label}
     </span>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Bell, BellOff, BellRing } from "lucide-react";
 
 type Status = "unsupported" | "checking" | "off" | "on" | "denied";
 
@@ -94,34 +95,43 @@ export function NotificationSettings() {
   if (status === "unsupported" || status === "checking") return null;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-      <h2 className="mb-1 text-base font-semibold text-slate-900 dark:text-slate-100">Reminders</h2>
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+      <h2 className="mb-2 flex items-center gap-1.5 text-base font-semibold text-slate-900 dark:text-slate-100">
+        {status === "on" ? (
+          <BellRing className="h-4 w-4 text-slate-400" />
+        ) : status === "denied" ? (
+          <BellOff className="h-4 w-4 text-slate-400" />
+        ) : (
+          <Bell className="h-4 w-4 text-slate-400" />
+        )}
+        Reminders
+      </h2>
       {status === "denied" ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Notifications are blocked for this site in your browser settings.
         </p>
       ) : status === "on" ? (
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Push notifications are on — you&apos;ll get a daily check for due/overdue tasks.
           </p>
           <button
             onClick={disable}
             disabled={busy}
-            className="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
+            className="flex-shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
           >
             Turn off
           </button>
         </div>
       ) : (
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Get a daily push notification for anything due today or overdue.
           </p>
           <button
             onClick={enable}
             disabled={busy}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+            className="flex-shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
           >
             Enable
           </button>
