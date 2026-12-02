@@ -1,82 +1,54 @@
 import { describe, expect, it } from "vitest";
-import { createNoteSchema, createTaskSchema, formatZodError, patchTaskSchema } from "./validation";
+import { createNoteSchema, createTaskSchema, formatZodError, patchTaskSchema, reviewNoteSchema } from "./validation";
 
 describe("createTaskSchema", () => {
-  it("accepts a minimal valid task", () => {
-    const result = createTaskSchema.safeParse({ title: "Buy milk" });
-    expect(result.success).toBe(true);
+  it("accepts a minimal task and trims the title", () => {
+    expect(createTaskSchema.parse({ title: "  Buy milk  ", dueDate: null }).title).toBe("Buy milk");
   });
 
-  it("rejects a missing title", () => {
-    const result = createTaskSchema.safeParse({});
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects an empty/whitespace-only title", () => {
-    expect(createTaskSchema.safeParse({ title: "   " }).success).toBe(false);
-  });
-
-  it("rejects an invalid priority value", () => {
-    const result = createTaskSchema.safeParse({ title: "x", priority: "urgent!!" });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a malformed due date", () => {
-    const result = createTaskSchema.safeParse({ title: "x", dueDate: "12/25/2026" });
-    expect(result.success).toBe(false);
-  });
-
-  it("accepts a null due date", () => {
-    const result = createTaskSchema.safeParse({ title: "x", dueDate: null });
-    expect(result.success).toBe(true);
-  });
-
-  it("trims the title", () => {
-    const result = createTaskSchema.safeParse({ title: "  Buy milk  " });
-    expect(result.success && result.data.title).toBe("Buy milk");
+  it.each([
+    {},
+    { title: "   " },
+    { title: "x", priority: "urgent!!" },
+    { title: "x", dueDate: "12/25/2026" },
+    { title: "x", dueDate: "2026-02-30" },
+    { title: "x", repeat: "hourly" },
+  ])("rejects %j", (input) => {
+    expect(createTaskSchema.safeParse(input).success).toBe(false);
   });
 });
 
 describe("patchTaskSchema", () => {
-  it("rejects an empty patch", () => {
-    expect(patchTaskSchema.safeParse({}).success).toBe(false);
-  });
-
-  it("accepts a partial, single-field patch", () => {
+  it("accepts one field, and restoring", () => {
     expect(patchTaskSchema.safeParse({ status: "done" }).success).toBe(true);
+    expect(patchTaskSchema.safeParse({ deletedAt: null }).success).toBe(true);
   });
 
-  it("rejects an unknown status value", () => {
-    expect(patchTaskSchema.safeParse({ status: "literally anything" }).success).toBe(false);
-  });
-
-  it("rejects a numeric priority", () => {
-    expect(patchTaskSchema.safeParse({ priority: 12345 }).success).toBe(false);
+  it.each([{}, { status: "anything" }, { priority: 5 }, { deletedAt: "2026-01-01" }])("rejects %j", (input) => {
+    expect(patchTaskSchema.safeParse(input).success).toBe(false);
   });
 });
 
-describe("createNoteSchema", () => {
-  it("accepts a minimal transcript", () => {
-    expect(createNoteSchema.safeParse({ transcript: "call the plumber" }).success).toBe(true);
+describe("notes", () => {
+  it("defaults to a typed note that looks for tasks", () => {
+    expect(createNoteSchema.parse({ transcript: "call" })).toEqual({
+      transcript: "call",
+      source: "typed",
+      findTasks: true,
+    });
   });
 
-  it("rejects an empty transcript", () => {
-    expect(createNoteSchema.safeParse({ transcript: "" }).success).toBe(false);
+  it("rejects an empty or oversized note", () => {
+    expect(createNoteSchema.safeParse({ transcript: " " }).success).toBe(false);
+    expect(createNoteSchema.safeParse({ transcript: "x".repeat(60_001) }).success).toBe(false);
   });
 
-  it("rejects an invalid source", () => {
-    expect(createNoteSchema.safeParse({ transcript: "x", source: "carrier-pigeon" }).success).toBe(false);
-  });
-
-  it("rejects a non-URL audioUrl", () => {
-    expect(createNoteSchema.safeParse({ transcript: "x", audioUrl: "not-a-url" }).success).toBe(false);
+  it("allows accepting nothing", () => {
+    expect(reviewNoteSchema.safeParse({ accepted: [] }).success).toBe(true);
   });
 });
 
-describe("formatZodError", () => {
-  it("joins field path and message", () => {
-    const result = createTaskSchema.safeParse({});
-    if (result.success) throw new Error("expected failure");
-    expect(formatZodError(result.error)).toContain("title");
-  });
+it("names the field in an error message", () => {
+  const result = createTaskSchema.safeParse({});
+  expect(result.success ? "" : formatZodError(result.error)).toContain("title");
 });

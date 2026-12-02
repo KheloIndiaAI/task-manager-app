@@ -1,87 +1,178 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  color-scheme: light;
+  --c-page: #f5f6fa;
+  --c-surface: #ffffff;
+  --c-raised: #f0f1f7;
+  --c-line: #e0e3ec;
+  --c-line-strong: #868ca3;
+  --c-ink: #171923;
+  --c-muted: #565d73;
+  --c-accent: #4f46e5;
+  --c-accent-hover: #4338ca;
+  --c-accent-soft: #ecebff;
+  --c-accent-ink: #4338ca;
+  --c-on-accent: #ffffff;
+  --c-danger: #b91c1c;
+  --c-danger-soft: #fdecec;
+  --c-warn: #9a4b06;
+  --c-warn-soft: #fdf0dc;
+  --c-info: #1d4ed8;
+  --c-info-soft: #e6efff;
+  --c-good: #15703a;
+  --c-good-soft: #e3f5ea;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --c-page: #111219;
+  --c-surface: #1a1c26;
+  --c-raised: #252835;
+  --c-line: #313546;
+  --c-line-strong: #767d97;
+  --c-ink: #eef0f7;
+  --c-muted: #a9afc4;
+  --c-accent: #8b85ff;
+  --c-accent-hover: #a09bff;
+  --c-accent-soft: #2b2a52;
+  --c-accent-ink: #bcb8ff;
+  --c-on-accent: #111219;
+  --c-danger: #ff9a9a;
+  --c-danger-soft: #43202a;
+  --c-warn: #fbc46d;
+  --c-warn-soft: #3f2f1a;
+  --c-info: #93bbff;
+  --c-info-soft: #1f2f52;
+  --c-good: #7bdca0;
+  --c-good-soft: #1b3a2a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #020617;
-    --foreground: #f1f5f9;
-  }
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --color-page: var(--c-page);
+  --color-surface: var(--c-surface);
+  --color-raised: var(--c-raised);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-accent: var(--c-accent);
+  --color-accent-hover: var(--c-accent-hover);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-accent-ink: var(--c-accent-ink);
+  --color-on-accent: var(--c-on-accent);
+  --color-danger: var(--c-danger);
+  --color-danger-soft: var(--c-danger-soft);
+  --color-warn: var(--c-warn);
+  --color-warn-soft: var(--c-warn-soft);
+  --color-info: var(--c-info);
+  --color-info-soft: var(--c-info-soft);
+  --color-good: var(--c-good);
+  --color-good-soft: var(--c-good-soft);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  background: var(--c-page);
+  color: var(--c-ink);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Keeps form controls at 16px so iOS Safari doesn't zoom in on focus. */
-input,
-textarea,
-select {
-  font-size: 16px;
+html:has(dialog[open]) {
+  overflow: hidden;
 }
-@media (min-width: 640px) {
+
+button:not(:disabled),
+select,
+summary {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+::placeholder {
+  color: var(--c-muted);
+  opacity: 1;
+}
+
+/* iOS Safari zooms in on focus when a field's text is under 16px. */
+@media (pointer: coarse) {
   input,
   textarea,
   select {
-    font-size: inherit;
+    font-size: 16px !important;
   }
 }
 
-@keyframes fade-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.animate-fade-in-up {
-  animation: fade-in-up 0.2s ease-out both;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-.animate-toast-in {
-  animation: toast-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes pulse-ring {
-  0% {
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5);
-  }
-  100% {
-    box-shadow: 0 0 0 14px rgba(239, 68, 68, 0);
-  }
-}
-.animate-pulse-ring {
-  animation: pulse-ring 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-.safe-top {
-  padding-top: env(safe-area-inset-top);
-}
-.safe-bottom {
+dialog.sheet {
+  margin: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 92dvh;
+  border-radius: 20px 20px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  overflow-y: auto;
+}
+dialog.sheet::backdrop {
+  background: rgb(10 11 18 / 0.5);
+}
+dialog.sheet[open] {
+  animation: sheet-up 220ms ease-out;
+}
+@media (min-width: 768px) {
+  dialog.sheet {
+    margin: 0 0 0 auto;
+    width: 480px;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    border-left: 1px solid var(--c-line);
+  }
+  dialog.sheet[open] {
+    animation-name: sheet-in;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+.animate-rise {
+  animation: rise 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
 }

@@ -2,63 +2,70 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { CheckCheck } from "lucide-react";
+import { btn, field } from "@/components/ui";
+import { safePath } from "@/lib/safe-path";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!password) {
+      setError("Enter your password.");
+      return;
+    }
     setSubmitting(true);
-    setError(null);
+    setError("");
     try {
       const res = await fetch("/api/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Login failed");
-      router.replace(searchParams.get("next") || "/");
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? "Logging in didn't work. Try again.");
+      router.replace(safePath(searchParams.get("next")));
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
-    } finally {
+      setError(err instanceof Error ? err.message : "Logging in didn't work. Try again.");
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
-      >
-        <div>
-          <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Task Manager</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Enter the password to continue.</p>
-        </div>
+    <main className="flex min-h-dvh items-center justify-center px-4">
+      <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-on-accent">
+          <CheckCheck className="h-6 w-6" aria-hidden />
+        </span>
+        <h1 className="mt-4 text-xl font-semibold">Task Manager</h1>
+        <label htmlFor="password" className="mb-1 mt-5 block text-sm font-medium">
+          Password
+        </label>
         <input
+          id="password"
           type="password"
+          autoComplete="current-password"
           autoFocus
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password"
-          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          onChange={(event) => setPassword(event.target.value)}
+          className={`${field} min-h-11`}
         />
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={submitting || !password}
-          className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
-        >
-          {submitting ? "Checking…" : "Log in"}
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <button type="submit" disabled={submitting} className={`${btn.primary} mt-4 min-h-11 w-full`}>
+          {submitting ? "Logging in…" : "Log in"}
         </button>
       </form>
-    </div>
+    </main>
   );
 }
 

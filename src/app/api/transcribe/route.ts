@@ -1,28 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { transcribeAudio } from "@/lib/groq";
-import { maybeStoreAudio } from "@/lib/blob";
+import { GroqError, transcribeAudio } from "@/lib/groq";
 
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
-  const form = await req.formData();
-  const file = form.get("file");
-
-  if (!(file instanceof Blob)) {
-    return NextResponse.json({ error: "file is required" }, { status: 400 });
+  const file = (await req.formData().catch(() => null))?.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return NextResponse.json({ error: "No audio was received. Try again." }, { status: 400 });
   }
-
-  const filename = (file as File).name || "recording.webm";
-
   try {
-    const [transcript, audioUrl] = await Promise.all([
-      transcribeAudio(file, filename),
-      maybeStoreAudio(file, filename),
-    ]);
-    return NextResponse.json({ transcript, audioUrl });
+    return NextResponse.json({ transcript: await transcribeAudio(file, file.name || "recording.webm") });
   } catch (err) {
     console.error("[transcribe] failed:", err);
-    const message = err instanceof Error ? err.message : "transcription failed";
-    return NextResponse.json({ error: message }, { status: 502 });
+    const error = err instanceof GroqError ? err.message : "Transcription didn't work. Try again in a moment.";
+    return NextResponse.json({ error }, { status: 502 });
   }
 }

@@ -1,80 +1,52 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fallbackPriorityUrgency, tryParseExtraction } from "./groq";
+import { describe, expect, it } from "vitest";
+import { calendar, parseExtraction, splitTranscript } from "./groq";
 
-describe("fallbackPriorityUrgency", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+const transcript = "Please call the plumber, today if you can.";
+const reply = (tasks: unknown) => JSON.stringify({ summary: "A call.", tasks });
+
+describe("parseExtraction", () => {
+  it("reads a good reply", () => {
+    const result = parseExtraction(
+      reply([{ title: "Call plumber", dueDate: "2026-06-15", priority: "high", urgency: "high", owners: ["Asha"] }]),
+      transcript
+    );
+    expect(result?.suggestions[0]).toMatchObject({ title: "Call plumber", priority: "high", owners: ["Asha"] });
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
+  it("returns null for an unreadable reply, not an empty list", () => {
+    expect(parseExtraction("not json", transcript)).toBeNull();
+    expect(parseExtraction("null", transcript)).toBeNull();
+    expect(parseExtraction(JSON.stringify({ summary: "s" }), transcript)).toBeNull();
+    expect(parseExtraction(reply([]), transcript)?.suggestions).toEqual([]);
   });
 
-  it("defaults to medium/low with no due date", () => {
-    expect(fallbackPriorityUrgency(null)).toEqual({ priority: "medium", urgency: "low" });
+  it("keeps a quote only when it was really said", () => {
+    const quotes = ["call the plumber today", "sell the house"].map((sourceQuote) => ({ title: "x", sourceQuote }));
+    const result = parseExtraction(reply(quotes), transcript);
+    expect(result?.suggestions.map((item) => item.sourceQuote)).toEqual(["call the plumber today", null]);
   });
 
-  it("is high/critical when overdue", () => {
-    expect(fallbackPriorityUrgency("2026-06-14")).toEqual({ priority: "high", urgency: "critical" });
-  });
-
-  it("is high/high within 2 days", () => {
-    expect(fallbackPriorityUrgency("2026-06-17")).toEqual({ priority: "high", urgency: "high" });
-  });
-
-  it("is medium/medium within a week", () => {
-    expect(fallbackPriorityUrgency("2026-06-20")).toEqual({ priority: "medium", urgency: "medium" });
-  });
-
-  it("is medium/low further out", () => {
-    expect(fallbackPriorityUrgency("2026-07-15")).toEqual({ priority: "medium", urgency: "low" });
+  it("drops untitled tasks and repairs bad values", () => {
+    const result = parseExtraction(
+      reply([{ description: "untitled" }, { title: "x".repeat(300), priority: "SUPER", dueDate: "2026-02-30" }]),
+      transcript
+    );
+    expect(result?.suggestions).toHaveLength(1);
+    expect(result?.suggestions[0]).toMatchObject({ priority: "medium", urgency: "low", dueDate: null });
+    expect(result?.suggestions[0].title).toHaveLength(200);
   });
 });
 
-describe("tryParseExtraction", () => {
-  it("parses a clean JSON response", () => {
-    const raw = JSON.stringify({
-      summary: "Call the plumber.",
-      tasks: [{ title: "Call plumber", description: "", dueDate: null, priority: "high", urgency: "high" }],
-    });
-    const result = tryParseExtraction(raw);
-    expect(result?.summary).toBe("Call the plumber.");
-    expect(result?.tasks).toHaveLength(1);
-    expect(result?.tasks[0].title).toBe("Call plumber");
-  });
+it("gives the model real weekday dates", () => {
+  const days = calendar("2026-12-02").split("\n");
+  expect(days[0]).toBe("Wednesday 2026-12-02 (today, aaj)");
+  expect(days[2]).toBe("Friday 2026-12-04 (day after tomorrow, parso)");
+});
 
-  it("strips markdown code fences", () => {
-    const raw = "```json\n" + JSON.stringify({ summary: "s", tasks: [] }) + "\n```";
-    expect(tryParseExtraction(raw)?.summary).toBe("s");
-  });
-
-  it("returns null for unparseable garbage", () => {
-    expect(tryParseExtraction("not json at all")).toBeNull();
-  });
-
-  it("drops tasks missing a title", () => {
-    const raw = JSON.stringify({ summary: "s", tasks: [{ description: "no title here" }] });
-    expect(tryParseExtraction(raw)?.tasks).toHaveLength(0);
-  });
-
-  it("coerces an invalid priority/urgency to medium", () => {
-    const raw = JSON.stringify({
-      summary: "s",
-      tasks: [{ title: "x", priority: "SUPER DUPER URGENT", urgency: "whenever" }],
-    });
-    const task = tryParseExtraction(raw)?.tasks[0];
-    expect(task?.priority).toBe("medium");
-    expect(task?.urgency).toBe("medium");
-  });
-
-  it("truncates an overly long title to 200 characters", () => {
-    const raw = JSON.stringify({ summary: "s", tasks: [{ title: "x".repeat(300) }] });
-    expect(tryParseExtraction(raw)?.tasks[0].title.length).toBe(200);
-  });
-
-  it("defaults tasks to an empty array when missing", () => {
-    const raw = JSON.stringify({ summary: "s" });
-    expect(tryParseExtraction(raw)?.tasks).toEqual([]);
-  });
+it("splits a long transcript at sentence ends without losing words", () => {
+  const long = "This is a sentence about work. ".repeat(40).trim();
+  const parts = splitTranscript(long, 300);
+  expect(parts.length).toBeGreaterThan(1);
+  expect(parts.every((part) => part.length <= 300 && part.endsWith("."))).toBe(true);
+  expect(parts.join(" ")).toBe(long);
 });

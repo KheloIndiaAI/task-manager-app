@@ -1,172 +1,98 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createNote,
-  createTask,
   createTasks,
   deleteNote,
   deletePushSubscriptionByEndpoint,
-  deleteTask,
   getTask,
+  listAllTasks,
   listNotes,
   listPushSubscriptions,
   listTasks,
+  purgeTask,
   savePushSubscription,
   updateTask,
 } from "./storage";
+import { blankTask } from "./task-logic";
+import type { Note, Task } from "./types";
 
-// These exercise the in-memory fallback (no UPSTASH_REDIS_REST_URL/KV_REST_API_URL
-// in the test environment), which mirrors the same code paths the Redis-backed
-// store uses. Each test creates and cleans up its own data since the fallback
-// store is a shared singleton across tests in this file.
+// These run against the in-memory store, because tests have no Redis settings.
 
 describe("tasks", () => {
-  it("creates and retrieves a task", async () => {
-    const task = await createTask({
-      title: "storage-test: single",
+  it("creates, lists, updates and purges", async () => {
+    const [a, b] = await createTasks([blankTask("a"), { ...blankTask("b"), description: "keep" }]);
+    expect((await listTasks()).map((task) => task.id)).toEqual(expect.arrayContaining([a.id, b.id]));
+    expect(await updateTask(b.id, { status: "done" })).toMatchObject({ status: "done", description: "keep" });
+    expect(await purgeTask(a.id)).toBe(true);
+    expect(await getTask(a.id)).toBeNull();
+    expect(await purgeTask(a.id)).toBe(false);
+    expect(await updateTask("missing", { status: "done" })).toBeNull();
+  });
+
+  it("hides deleted tasks but keeps them for restoring", async () => {
+    const [task] = await createTasks([blankTask("gone")]);
+    await updateTask(task.id, { deletedAt: new Date().toISOString() });
+    expect((await listTasks()).some((item) => item.id === task.id)).toBe(false);
+    expect((await listAllTasks()).some((item) => item.id === task.id)).toBe(true);
+  });
+
+  it("reads tasks saved by the previous version", async () => {
+    const old = {
+      id: "old",
+      title: "Old",
       description: "",
-      status: "todo",
-      priority: "medium",
-      urgency: "low",
+      status: "done",
+      priority: "high",
+      urgency: "critical",
       dueDate: null,
-      noteId: null,
+      noteId: "n1",
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-02T00:00:00Z",
+    } as unknown as Task;
+    const store = (globalThis as unknown as { __taskManagerStore: { task: Map<string, Task> } }).__taskManagerStore;
+    store.task.set("old", old);
+    expect(await getTask("old")).toMatchObject({
+      statedUrgency: "critical",
+      completedAt: "2026-01-02T00:00:00Z",
+      owners: [],
+      repeat: null,
+      deletedAt: null,
     });
-    expect(task.id).toBeTruthy();
-    expect((await getTask(task.id))?.title).toBe("storage-test: single");
-    await deleteTask(task.id);
-  });
-
-  it("creates multiple tasks in one call and all are listed", async () => {
-    const tasks = await createTasks([
-      { title: "storage-test: bulk-a", description: "", status: "todo", priority: "low", urgency: "low", dueDate: null, noteId: null },
-      { title: "storage-test: bulk-b", description: "", status: "todo", priority: "low", urgency: "low", dueDate: null, noteId: null },
-      { title: "storage-test: bulk-c", description: "", status: "todo", priority: "low", urgency: "low", dueDate: null, noteId: null },
-    ]);
-    expect(tasks).toHaveLength(3);
-    const all = await listTasks();
-    const titles = new Set(all.map((t) => t.title));
-    for (const t of tasks) {
-      expect(titles.has(t.title)).toBe(true);
-      await deleteTask(t.id);
-    }
-  });
-
-  it("createTasks with an empty array returns an empty array", async () => {
-    expect(await createTasks([])).toEqual([]);
-  });
-
-  it("updates only the patched fields", async () => {
-    const task = await createTask({
-      title: "storage-test: update",
-      description: "original",
-      status: "todo",
-      priority: "low",
-      urgency: "low",
-      dueDate: null,
-      noteId: null,
-    });
-    const updated = await updateTask(task.id, { status: "done" });
-    expect(updated?.status).toBe("done");
-    expect(updated?.description).toBe("original");
-    await deleteTask(task.id);
-  });
-
-  it("updateTask returns null for a nonexistent id", async () => {
-    expect(await updateTask("does-not-exist", { status: "done" })).toBeNull();
-  });
-
-  it("deletes a task and it no longer appears in the list", async () => {
-    const task = await createTask({
-      title: "storage-test: delete",
-      description: "",
-      status: "todo",
-      priority: "low",
-      urgency: "low",
-      dueDate: null,
-      noteId: null,
-    });
-    expect(await deleteTask(task.id)).toBe(true);
-    expect(await getTask(task.id)).toBeUndefined();
-  });
-
-  it("deleteTask returns false for a nonexistent id", async () => {
-    expect(await deleteTask("does-not-exist")).toBe(false);
   });
 });
 
 describe("notes", () => {
-  it("creates a note and lists it newest-first", async () => {
+  const note: Omit<Note, "id" | "createdAt"> = {
+    transcript: "x",
+    summary: "",
+    source: "typed",
+    status: "plain",
+    error: null,
+    suggestions: [],
+    taskIds: [],
+  };
+
+  it("lists newest first", async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
-    const older = await createNote({
-      transcript: "storage-test: older",
-      summary: "older",
-      audioUrl: null,
-      source: "typed",
-      taskIds: [],
-    });
-    vi.setSystemTime(new Date("2026-01-01T00:00:01.000Z"));
-    const newer = await createNote({
-      transcript: "storage-test: newer",
-      summary: "newer",
-      audioUrl: null,
-      source: "typed",
-      taskIds: [],
-    });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const older = await createNote(note);
+    vi.setSystemTime(new Date("2026-01-01T00:00:01Z"));
+    const newer = await createNote(note);
     vi.useRealTimers();
-
-    const notes = await listNotes();
-    const olderIdx = notes.findIndex((n) => n.id === older.id);
-    const newerIdx = notes.findIndex((n) => n.id === newer.id);
-    expect(newerIdx).toBeLessThan(olderIdx);
-    await deleteNote(older.id);
-    await deleteNote(newer.id);
-  });
-
-  it("honors a caller-supplied id", async () => {
-    const note = await createNote({
-      id: "storage-test-fixed-id",
-      transcript: "x",
-      summary: "x",
-      audioUrl: null,
-      source: "typed",
-      taskIds: [],
-    });
-    expect(note.id).toBe("storage-test-fixed-id");
-    await deleteNote(note.id);
-  });
-
-  it("deleteNote returns false for a nonexistent id", async () => {
-    expect(await deleteNote("does-not-exist")).toBe(false);
+    expect((await listNotes()).map((item) => item.id)).toEqual([newer.id, older.id]);
+    expect(await deleteNote(older.id)).toBe(true);
+    expect(await deleteNote(older.id)).toBe(false);
   });
 });
 
 describe("push subscriptions", () => {
-  it("saves and lists a subscription", async () => {
-    const sub = await savePushSubscription({
-      endpoint: "https://example.com/push/storage-test-a",
-      keys: { p256dh: "p256dh-value", auth: "auth-value" },
-    });
-    const subs = await listPushSubscriptions();
-    expect(subs.some((s) => s.id === sub.id)).toBe(true);
-    await deletePushSubscriptionByEndpoint(sub.endpoint);
-  });
-
-  it("re-subscribing the same endpoint updates rather than duplicates", async () => {
-    const endpoint = "https://example.com/push/storage-test-b";
+  it("updates the same browser instead of adding it twice", async () => {
+    const endpoint = "https://example.com/push/a";
     const first = await savePushSubscription({ endpoint, keys: { p256dh: "a", auth: "a" } });
     const second = await savePushSubscription({ endpoint, keys: { p256dh: "b", auth: "b" } });
     expect(second.id).toBe(first.id);
-    const subs = await listPushSubscriptions();
-    expect(subs.filter((s) => s.endpoint === endpoint)).toHaveLength(1);
-    await deletePushSubscriptionByEndpoint(endpoint);
-  });
-
-  it("deletes by endpoint", async () => {
-    const sub = await savePushSubscription({
-      endpoint: "https://example.com/push/storage-test-c",
-      keys: { p256dh: "x", auth: "x" },
-    });
-    expect(await deletePushSubscriptionByEndpoint(sub.endpoint)).toBe(true);
-    expect(await deletePushSubscriptionByEndpoint(sub.endpoint)).toBe(false);
+    expect(await listPushSubscriptions()).toHaveLength(1);
+    expect(await deletePushSubscriptionByEndpoint(endpoint)).toBe(true);
+    expect(await deletePushSubscriptionByEndpoint(endpoint)).toBe(false);
   });
 });
