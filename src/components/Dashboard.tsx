@@ -7,6 +7,7 @@ import { ReminderBanner } from "@/components/ReminderBanner";
 import { TaskList } from "@/components/TaskList";
 import { RecordingPanel } from "@/components/RecordingPanel";
 import { NotesHistory } from "@/components/NotesHistory";
+import { NotificationSettings } from "@/components/NotificationSettings";
 
 export function Dashboard({
   initialTasks,
@@ -140,6 +141,7 @@ export function Dashboard({
             </div>
             <div className="space-y-6">
               <RecordingPanel onNoteCreated={handleNoteCreated} />
+              <NotificationSettings />
               <NotesHistory notes={notes} tasks={tasks} onDelete={handleDeleteNote} />
             </div>
           </div>

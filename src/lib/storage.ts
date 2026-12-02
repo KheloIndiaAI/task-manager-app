@@ -1,5 +1,5 @@
 import { Redis } from "@upstash/redis";
-import type { Note, Task } from "./types";
+import type { Note, PushSubscriptionRecord, Task } from "./types";
 
 // Each task/note is its own Redis key, with a Set index per collection for
 // listing. This is what makes writes atomic at the item level: creating,
@@ -11,8 +11,17 @@ import type { Note, Task } from "./types";
 // concurrency control (ETags/version checks), not the systemic risk before.
 const TASKS_INDEX = "taskmanager:tasks:index";
 const NOTES_INDEX = "taskmanager:notes:index";
+const PUSH_SUBS_INDEX = "taskmanager:push:index";
 const taskKey = (id: string) => `taskmanager:task:${id}`;
 const noteKey = (id: string) => `taskmanager:note:${id}`;
+const pushSubKey = (id: string) => `taskmanager:push:${id}`;
+
+async function hashEndpoint(endpoint: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 // Supports both a standalone Upstash account (UPSTASH_REDIS_REST_*) and
 // Vercel's "Upstash for Redis" marketplace integration, which injects the
@@ -26,9 +35,17 @@ const redis = hasRedis ? new Redis({ url: redisUrl!, token: redisToken! }) : nul
 // Fallback store so the app runs locally with zero setup. Data is lost on
 // server restart. Set up Redis (see README) for persistence and before
 // deploying to Vercel.
-type MemStore = { tasks: Map<string, Task>; notes: Map<string, Note> };
+type MemStore = {
+  tasks: Map<string, Task>;
+  notes: Map<string, Note>;
+  pushSubs: Map<string, PushSubscriptionRecord>;
+};
 const globalForMem = globalThis as unknown as { __taskManagerMemStore?: MemStore };
-const mem: MemStore = globalForMem.__taskManagerMemStore ?? { tasks: new Map(), notes: new Map() };
+const mem: MemStore = globalForMem.__taskManagerMemStore ?? {
+  tasks: new Map(),
+  notes: new Map(),
+  pushSubs: new Map(),
+};
 globalForMem.__taskManagerMemStore = mem;
 
 if (!hasRedis) {
@@ -150,5 +167,44 @@ export async function deleteNote(id: string): Promise<boolean> {
   const existing = await redis.get(noteKey(id));
   if (!existing) return false;
   await redis.pipeline().del(noteKey(id)).srem(NOTES_INDEX, id).exec();
+  return true;
+}
+
+// ---- Push subscriptions ----
+// Keyed by a hash of the endpoint URL so re-subscribing the same browser
+// updates its record instead of creating a duplicate.
+
+export async function listPushSubscriptions(): Promise<PushSubscriptionRecord[]> {
+  if (!redis) return Array.from(mem.pushSubs.values());
+  const ids = await redis.smembers(PUSH_SUBS_INDEX);
+  if (ids.length === 0) return [];
+  const items = await redis.mget<(PushSubscriptionRecord | null)[]>(...ids.map(pushSubKey));
+  return items.filter((s): s is PushSubscriptionRecord => s !== null);
+}
+
+export async function savePushSubscription(input: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}): Promise<PushSubscriptionRecord> {
+  const id = await hashEndpoint(input.endpoint);
+  const record: PushSubscriptionRecord = { ...input, id, createdAt: new Date().toISOString() };
+  if (!redis) {
+    mem.pushSubs.set(id, record);
+    return record;
+  }
+  await redis.pipeline().set(pushSubKey(id), record).sadd(PUSH_SUBS_INDEX, id).exec();
+  return record;
+}
+
+export async function deletePushSubscriptionByEndpoint(endpoint: string): Promise<boolean> {
+  const id = await hashEndpoint(endpoint);
+  return deletePushSubscriptionById(id);
+}
+
+export async function deletePushSubscriptionById(id: string): Promise<boolean> {
+  if (!redis) return mem.pushSubs.delete(id);
+  const existing = await redis.get(pushSubKey(id));
+  if (!existing) return false;
+  await redis.pipeline().del(pushSubKey(id)).srem(PUSH_SUBS_INDEX, id).exec();
   return true;
 }

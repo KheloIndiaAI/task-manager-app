@@ -4,10 +4,13 @@ import {
   createTask,
   createTasks,
   deleteNote,
+  deletePushSubscriptionByEndpoint,
   deleteTask,
   getTask,
   listNotes,
+  listPushSubscriptions,
   listTasks,
+  savePushSubscription,
   updateTask,
 } from "./storage";
 
@@ -134,5 +137,36 @@ describe("notes", () => {
 
   it("deleteNote returns false for a nonexistent id", async () => {
     expect(await deleteNote("does-not-exist")).toBe(false);
+  });
+});
+
+describe("push subscriptions", () => {
+  it("saves and lists a subscription", async () => {
+    const sub = await savePushSubscription({
+      endpoint: "https://example.com/push/storage-test-a",
+      keys: { p256dh: "p256dh-value", auth: "auth-value" },
+    });
+    const subs = await listPushSubscriptions();
+    expect(subs.some((s) => s.id === sub.id)).toBe(true);
+    await deletePushSubscriptionByEndpoint(sub.endpoint);
+  });
+
+  it("re-subscribing the same endpoint updates rather than duplicates", async () => {
+    const endpoint = "https://example.com/push/storage-test-b";
+    const first = await savePushSubscription({ endpoint, keys: { p256dh: "a", auth: "a" } });
+    const second = await savePushSubscription({ endpoint, keys: { p256dh: "b", auth: "b" } });
+    expect(second.id).toBe(first.id);
+    const subs = await listPushSubscriptions();
+    expect(subs.filter((s) => s.endpoint === endpoint)).toHaveLength(1);
+    await deletePushSubscriptionByEndpoint(endpoint);
+  });
+
+  it("deletes by endpoint", async () => {
+    const sub = await savePushSubscription({
+      endpoint: "https://example.com/push/storage-test-c",
+      keys: { p256dh: "x", auth: "x" },
+    });
+    expect(await deletePushSubscriptionByEndpoint(sub.endpoint)).toBe(true);
+    expect(await deletePushSubscriptionByEndpoint(sub.endpoint)).toBe(false);
   });
 });

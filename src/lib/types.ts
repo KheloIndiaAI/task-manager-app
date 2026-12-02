@@ -26,6 +26,13 @@ export interface Note {
   createdAt: string;
 }
 
+export interface PushSubscriptionRecord {
+  id: string;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  createdAt: string;
+}
+
 export const PRIORITY_ORDER: Record<Priority, number> = {
   critical: 0,
   high: 1,

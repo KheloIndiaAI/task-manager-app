@@ -10,7 +10,11 @@ export async function proxy(req: NextRequest) {
   if (!password) return NextResponse.next();
 
   const { pathname } = req.nextUrl;
-  if (pathname === "/login" || pathname === "/api/login") return NextResponse.next();
+  // /api/cron/* has its own CRON_SECRET check (Vercel's invocation carries no
+  // session cookie), and never serves the login page.
+  if (pathname === "/login" || pathname === "/api/login" || pathname.startsWith("/api/cron/")) {
+    return NextResponse.next();
+  }
 
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (await isValidSessionToken(token, password)) return NextResponse.next();
