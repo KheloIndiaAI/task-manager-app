@@ -1,33 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteTask, updateTask } from "@/lib/storage";
-import { patchTaskSchema, formatZodError } from "@/lib/validation";
+import { purgeTask, updateTask } from "@/lib/storage";
+import { changeTask } from "@/lib/task-actions";
+import { formatZodError, patchTaskSchema } from "@/lib/validation";
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-  const json = await req.json().catch(() => null);
-  const parsed = patchTaskSchema.safeParse(json);
+type Context = { params: Promise<{ id: string }> };
+
+const notFound = () => NextResponse.json({ error: "task not found" }, { status: 404 });
+
+export async function PATCH(req: NextRequest, { params }: Context) {
+  const parsed = patchTaskSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
-
-  const task = await updateTask(id, parsed.data);
-  if (!task) {
-    return NextResponse.json({ error: "task not found" }, { status: 404 });
-  }
-  return NextResponse.json({ task });
+  const change = await changeTask((await params).id, parsed.data);
+  return change ? NextResponse.json(change) : notFound();
 }
 
-export async function DELETE(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+/** Moves the task to "Recently deleted", or removes it for good with ?permanent=1. */
+export async function DELETE(req: NextRequest, { params }: Context) {
   const { id } = await params;
-  const ok = await deleteTask(id);
-  if (!ok) {
-    return NextResponse.json({ error: "task not found" }, { status: 404 });
+  if (req.nextUrl.searchParams.get("permanent") === "1") {
+    return (await purgeTask(id)) ? NextResponse.json({ ok: true }) : notFound();
   }
-  return NextResponse.json({ ok: true });
+  const task = await updateTask(id, { deletedAt: new Date().toISOString() });
+  return task ? NextResponse.json({ task }) : notFound();
 }

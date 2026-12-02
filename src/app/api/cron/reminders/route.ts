@@ -1,47 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listTasks } from "@/lib/storage";
-import { formatDueDate } from "@/lib/format";
+import { todayISO } from "@/lib/dates";
 import { broadcastNotification, pushConfigured } from "@/lib/push";
+import { listAllTasks, purgeTask } from "@/lib/storage";
+import { compareTasks } from "@/lib/task-logic";
 
 export const maxDuration = 30;
 
+const KEEP_DELETED_MS = 30 * 86_400_000;
+
 export async function GET(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
-  const auth = req.headers.get("authorization");
-  if (!cronSecret || auth !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!pushConfigured()) {
-    return NextResponse.json({ skipped: "push not configured" });
-  }
+  const all = await listAllTasks();
+  const expired = all.filter((t) => t.deletedAt && Date.now() - Date.parse(t.deletedAt) > KEEP_DELETED_MS);
+  await Promise.all(expired.map((task) => purgeTask(task.id)));
 
-  const tasks = await listTasks();
-  const dueOrOverdue = tasks.filter((t) => {
-    if (t.status === "done" || !t.dueDate) return false;
-    const tone = formatDueDate(t.dueDate).tone;
-    return tone === "today" || tone === "overdue";
-  });
+  if (!pushConfigured()) return NextResponse.json({ skipped: "push not configured" });
 
-  if (dueOrOverdue.length === 0) {
-    return NextResponse.json({ notified: 0 });
-  }
+  const today = todayISO();
+  const due = all
+    .filter((t) => !t.deletedAt && t.status !== "done" && t.dueDate && t.dueDate <= today)
+    .sort(compareTasks(today));
+  if (due.length === 0) return NextResponse.json({ notified: 0 });
 
-  const overdueCount = dueOrOverdue.filter((t) => formatDueDate(t.dueDate).tone === "overdue").length;
-  const todayCount = dueOrOverdue.length - overdueCount;
-  const titleParts = [];
-  if (overdueCount > 0) titleParts.push(`${overdueCount} overdue`);
-  if (todayCount > 0) titleParts.push(`${todayCount} due today`);
-
-  const body = dueOrOverdue
-    .slice(0, 5)
-    .map((t) => t.title)
-    .join(", ") + (dueOrOverdue.length > 5 ? `, +${dueOrOverdue.length - 5} more` : "");
+  const overdue = due.filter((t) => t.dueDate! < today).length;
+  const parts = [
+    overdue > 0 && `${overdue} overdue`,
+    due.length > overdue && `${due.length - overdue} due today`,
+  ].filter(Boolean);
+  const more = due.length > 5 ? `, and ${due.length - 5} more` : "";
 
   const result = await broadcastNotification({
-    title: `Task Manager: ${titleParts.join(", ")}`,
-    body,
+    title: parts.join(", "),
+    body: due.slice(0, 5).map((t) => t.title).join(", ") + more,
   });
-
   return NextResponse.json({ notified: result.sent, removedStaleSubscriptions: result.removed });
 }

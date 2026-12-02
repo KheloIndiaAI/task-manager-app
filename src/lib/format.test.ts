@@ -1,37 +1,22 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatDueDate } from "./format";
+import { describe, expect, it } from "vitest";
+import { formatDueDate, formatSeconds } from "./format";
+
+const today = "2026-06-15"; // A Monday.
 
 describe("formatDueDate", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+  it.each([
+    [null, "No date", "none"],
+    ["2026-06-12", "3 days late", "overdue"],
+    ["2026-06-14", "Yesterday", "overdue"],
+    ["2026-06-15", "Today", "today"],
+    ["2026-06-16", "Tomorrow", "soon"],
+    ["2026-06-19", "Friday", "soon"],
+    ["2026-07-20", "20 Jul", "later"],
+  ])("%s is %s", (date, label, tone) => {
+    expect(formatDueDate(date, today)).toEqual({ label, tone });
   });
+});
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("returns 'none' tone for no due date", () => {
-    expect(formatDueDate(null).tone).toBe("none");
-  });
-
-  it("marks yesterday as overdue", () => {
-    expect(formatDueDate("2026-06-14").tone).toBe("overdue");
-  });
-
-  it("marks today as today", () => {
-    expect(formatDueDate("2026-06-15").tone).toBe("today");
-  });
-
-  it("marks tomorrow as soon", () => {
-    expect(formatDueDate("2026-06-16").tone).toBe("soon");
-  });
-
-  it("marks six days out as soon", () => {
-    expect(formatDueDate("2026-06-21").tone).toBe("soon");
-  });
-
-  it("marks a week or more out as later", () => {
-    expect(formatDueDate("2026-06-22").tone).toBe("later");
-  });
+it("formats recording time", () => {
+  expect(formatSeconds(65)).toBe("1:05");
 });

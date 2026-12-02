@@ -95,49 +95,49 @@ export function NotificationSettings() {
   if (status === "unsupported" || status === "checking") return null;
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-      <h2 className="mb-2 flex items-center gap-1.5 text-base font-semibold text-slate-900 dark:text-slate-100">
+    <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
+      <h2 className="mb-2 flex items-center gap-1.5 text-base font-semibold text-ink">
         {status === "on" ? (
-          <BellRing className="h-4 w-4 text-slate-400" />
+          <BellRing className="h-4 w-4 text-muted" />
         ) : status === "denied" ? (
-          <BellOff className="h-4 w-4 text-slate-400" />
+          <BellOff className="h-4 w-4 text-muted" />
         ) : (
-          <Bell className="h-4 w-4 text-slate-400" />
+          <Bell className="h-4 w-4 text-muted" />
         )}
         Reminders
       </h2>
       {status === "denied" ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-muted">
           Notifications are blocked for this site in your browser settings.
         </p>
       ) : status === "on" ? (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Push notifications are on — you&apos;ll get a daily check for due/overdue tasks.
+          <p className="text-sm text-muted">
+            Push notifications are on — you&apos;ll get one message around 8:30 each morning.
           </p>
           <button
             onClick={disable}
             disabled={busy}
-            className="flex-shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
+            className="flex-shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium min-h-10 text-muted hover:bg-raised disabled:opacity-60"
           >
             Turn off
           </button>
         </div>
       ) : (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Get a daily push notification for anything due today or overdue.
+          <p className="text-sm text-muted">
+            Get one message around 8:30 each morning if anything is due or overdue.
           </p>
           <button
             onClick={enable}
             disabled={busy}
-            className="flex-shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+            className="flex-shrink-0 rounded-lg bg-accent min-h-10 px-3.5 text-sm font-medium text-on-accent disabled:opacity-60"
           >
             Enable
           </button>
         </div>
       )}
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-1 text-sm text-danger">{error}</p>}
     </div>
   );
 }

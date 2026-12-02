@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Offline - Task Manager</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #f5f6fa;
+        --ink: #171923;
+        --muted: #565d73;
+        --accent: #4f46e5;
+        --on-accent: #fff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #111219;
+          --ink: #eef0f7;
+          --muted: #a9afc4;
+          --accent: #8b85ff;
+          --on-accent: #111219;
+        }
+      }
+      body {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        min-height: 100dvh;
+        margin: 0;
+        padding: 24px;
+        box-sizing: border-box;
+        background: var(--page);
+        color: var(--ink);
+        font-family: system-ui, sans-serif;
+        text-align: center;
+      }
+      h1 {
+        margin: 20px 0 8px;
+        font-size: 22px;
+      }
+      p {
+        max-width: 32ch;
+        margin: 0 0 20px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      button {
+        min-height: 44px;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--accent);
+        color: var(--on-accent);
+        font: 500 16px system-ui, sans-serif;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="64" height="64" viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="112" fill="#4f46e5" />
+      <path
+        d="M144 264l76 76 152-168"
+        fill="none"
+        stroke="#fff"
+        stroke-width="48"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+    <h1>You're offline</h1>
+    <p>Your tasks and notes are safe. This page reloads when you're back online.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+    <script>
+      addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>
