@@ -1,27 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isValidSessionToken, SESSION_COOKIE_NAME } from "@/lib/session";
 
 /**
- * Minimal shared-password gate. Disabled unless APP_PASSWORD is set, so local
- * dev stays zero-config; set it before sharing a deployed URL further.
- * Username is ignored — only the password is checked.
+ * Minimal single-owner login gate. Disabled unless APP_PASSWORD is set, so
+ * local dev stays zero-config; set it before sharing a deployed URL further.
  */
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const password = process.env.APP_PASSWORD;
   if (!password) return NextResponse.next();
 
-  const auth = req.headers.get("authorization");
-  if (auth?.startsWith("Basic ")) {
-    const decoded = Buffer.from(auth.slice(6), "base64").toString("utf-8");
-    const suppliedPassword = decoded.slice(decoded.indexOf(":") + 1);
-    if (suppliedPassword === password) {
-      return NextResponse.next();
-    }
+  const { pathname } = req.nextUrl;
+  if (pathname === "/login" || pathname === "/api/login") return NextResponse.next();
+
+  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (await isValidSessionToken(token, password)) return NextResponse.next();
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  return new NextResponse("Authentication required", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Task Manager"' },
-  });
+  const loginUrl = new URL("/login", req.url);
+  loginUrl.searchParams.set("next", pathname);
+  return NextResponse.redirect(loginUrl);
 }
 
 export const config = {

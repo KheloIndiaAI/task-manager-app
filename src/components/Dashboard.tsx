@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { Note, Task } from "@/lib/types";
 import { ReminderBanner } from "@/components/ReminderBanner";
 import { TaskList } from "@/components/TaskList";
@@ -10,13 +11,21 @@ import { NotesHistory } from "@/components/NotesHistory";
 export function Dashboard({
   initialTasks,
   initialNotes,
+  authEnabled,
 }: {
   initialTasks: Task[];
   initialNotes: Note[];
+  authEnabled: boolean;
 }) {
+  const router = useRouter();
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [notes, setNotes] = useState<Note[]>(initialNotes);
   const [error, setError] = useState<string | null>(null);
+
+  async function handleLogout() {
+    await fetch("/api/logout", { method: "POST" });
+    router.push("/login");
+  }
 
   useEffect(() => {
     if (!error) return;
@@ -96,11 +105,21 @@ export function Dashboard({
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <div className="mx-auto max-w-5xl px-4 py-8">
-        <header className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Task Manager</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Record or type a note and it&apos;s summarized into tasks with priority &amp; urgency set automatically.
-          </p>
+        <header className="mb-6 flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Task Manager</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Record or type a note and it&apos;s summarized into tasks with priority &amp; urgency set automatically.
+            </p>
+          </div>
+          {authEnabled && (
+            <button
+              onClick={handleLogout}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Log out
+            </button>
+          )}
         </header>
 
         <div className="space-y-6">

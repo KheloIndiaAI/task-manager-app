@@ -6,5 +6,11 @@ export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const [tasks, notes] = await Promise.all([listTasks(), listNotes()]);
-  return <Dashboard initialTasks={tasks} initialNotes={notes} />;
+  return (
+    <Dashboard
+      initialTasks={tasks}
+      initialNotes={notes}
+      authEnabled={Boolean(process.env.APP_PASSWORD)}
+    />
+  );
 }

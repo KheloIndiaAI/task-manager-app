@@ -53,7 +53,7 @@ due-today tasks surface as in-app reminders on the dashboard.
    | `GROQ_API_KEY` | **Yes** | Free key at [console.groq.com/keys](https://console.groq.com/keys) |
    | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` **or** `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Recommended | Either a standalone database at [console.upstash.com](https://console.upstash.com) (REST API tab), or run `vercel integration add upstash/upstash-kv` from this project to provision one through Vercel's marketplace and auto-connect it (injects the `KV_REST_API_*` names instead — both are supported) |
    | `BLOB_READ_WRITE_TOKEN` | Optional | Vercel project → Storage tab → create a Blob store |
-   | `APP_PASSWORD` | Strongly recommended once deployed | Any password you choose. Gates every page and API route with HTTP Basic Auth (username is ignored). Unset by default so local dev needs no setup — set it before sharing a deployed URL, since there's no other access control. |
+   | `APP_PASSWORD` | Strongly recommended once deployed | Any password you choose. Gates every page and API route behind a login page (`/login`) with a 30-day session cookie. Unset by default so local dev needs no setup — set it before sharing a deployed URL, since there's no other access control. |
 
    > If you use `vercel env add` to set these by hand, double-check the value doesn't end up wrapped in literal quote characters — `vercel env pull` quotes every value it writes to `.env.local`, and piping that straight back into `env add` stores the quotes as part of the secret, breaking auth with a confusing 401.
 
@@ -64,6 +64,14 @@ due-today tasks surface as in-app reminders on the dashboard.
    ```
 
    Open [http://localhost:3000](http://localhost:3000).
+
+4. Run the unit test suite:
+
+   ```bash
+   npm test
+   ```
+
+   CI (`.github/workflows/ci.yml`) runs lint, tests, and a production build on every push/PR.
 
 ## Deploying to Vercel
 
