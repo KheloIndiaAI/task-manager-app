@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CheckCheck, House, ListChecks, Mic, NotebookText, Settings, X } from "lucide-react";
+import { registerServiceWorker } from "@/lib/install";
 import { useApp } from "./app-provider";
 import { CaptureSheet } from "./capture-sheet";
 import { TaskPanel } from "./task-panel";
@@ -24,6 +25,15 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { notes, toast, dismissToast, openTask, setOpenTaskId, captureOpen, setCaptureOpen } = useApp();
   const toReview = notes.reduce((sum, note) => sum + note.suggestions.length, 0);
+
+  useEffect(() => {
+    registerServiceWorker();
+    // The "New note" shortcut on the installed app's icon opens /?capture=1.
+    if (new URLSearchParams(window.location.search).has("capture")) {
+      window.history.replaceState(null, "", window.location.pathname);
+      setCaptureOpen(true);
+    }
+  }, [setCaptureOpen]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

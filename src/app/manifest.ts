@@ -2,13 +2,26 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "Task Manager",
     short_name: "Tasks",
     description: "Record a note, review the tasks it contains, and work through them.",
+    lang: "en",
     start_url: "/",
+    scope: "/",
     display: "standalone",
     background_color: "#f5f6fa",
     theme_color: "#4f46e5",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+    icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
+    ],
+    // Shown on a long press of the app icon.
+    shortcuts: [
+      { name: "New note", url: "/?capture=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Tasks", url: "/tasks", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+    ],
   };
 }

@@ -25,6 +25,15 @@ Time pressure you mention ("ASAP") also counts, and you can set urgency yourself
 - Web Push with a daily Vercel Cron job for reminders
 - Vitest, with GitHub Actions running lint, tests and build
 
+## Install it as an app
+
+- **Android, Chrome, Edge:** Settings > Install the app, or the browser's own install option.
+- **iPhone, iPad:** in Safari, Share > Add to Home Screen. Reminders there only work from the installed app.
+
+Long-pressing the icon on Android offers "New note". With no connection the app shows an offline page. It
+doesn't work offline: tasks and notes are never cached on the device. When `public/offline.html` changes,
+change the cache name in `public/sw.js` too.
+
 ## Setup
 
 ```bash

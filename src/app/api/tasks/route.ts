@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createTasks, listTasks } from "@/lib/storage";
+import { createTasks, listAllTasks, listTasks } from "@/lib/storage";
 import { blankTask } from "@/lib/task-logic";
 import { createTaskSchema, formatZodError } from "@/lib/validation";
 
-export async function GET() {
-  return NextResponse.json({ tasks: await listTasks() });
+export async function GET(req: NextRequest) {
+  const all = req.nextUrl.searchParams.has("deleted");
+  return NextResponse.json({ tasks: await (all ? listAllTasks() : listTasks()) });
 }
 
 export async function POST(req: NextRequest) {

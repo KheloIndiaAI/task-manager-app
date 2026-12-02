@@ -2,8 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { Download, LogOut } from "lucide-react";
 import { formatTimestamp } from "@/lib/format";
+import { installState, promptInstall, watchInstall, type InstallState } from "@/lib/install";
 import { readTheme, saveTheme, watchTheme, type Theme } from "@/lib/theme";
 import { useApp } from "./app-provider";
 import { NotificationSettings } from "./NotificationSettings";
@@ -20,6 +21,28 @@ const SHORTCUTS = [
   ["R", "New note"],
   ["/", "Search, on Tasks"],
 ];
+
+const INSTALL_TEXT: Record<InstallState, string> = {
+  installed: "This app is installed on this device.",
+  ready: "Open it from your home screen or desktop, in its own window.",
+  ios: "In Safari, tap Share, then Add to Home Screen. Reminders on iPhone and iPad only work from there.",
+  manual: "Open your browser's menu and choose Install app or Add to Home screen, if it's offered.",
+};
+
+function InstallSettings() {
+  const state = useSyncExternalStore<InstallState>(watchInstall, installState, () => "manual");
+  return (
+    <section className={card}>
+      <h2 className="font-semibold">Install the app</h2>
+      <p className="mt-1 text-sm text-muted">{INSTALL_TEXT[state]}</p>
+      {state === "ready" && (
+        <button type="button" className={`${btn.primary} mt-3`} onClick={() => void promptInstall()}>
+          <Download className="h-4 w-4" aria-hidden /> Install
+        </button>
+      )}
+    </section>
+  );
+}
 
 export function SettingsView() {
   const { deletedTasks, restoreTask, purgeTask, authEnabled } = useApp();
@@ -46,6 +69,8 @@ export function SettingsView() {
           ))}
         </div>
       </section>
+
+      <InstallSettings />
 
       <NotificationSettings />
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { todayISO } from "@/lib/dates";
 import type { AcceptedSuggestion } from "@/lib/note-actions";
 import type { QuickAddResult } from "@/lib/quick-add";
@@ -46,7 +45,21 @@ export function useApp(): AppState {
   return state;
 }
 
+// Lets a background refresh tell whether a change overlapped it, so it never overwrites newer data.
+let changesStarted = 0;
+let changesRunning = 0;
+
 async function api<T>(path: string, method: string, body?: unknown): Promise<T> {
+  changesStarted++;
+  changesRunning++;
+  try {
+    return await send<T>(path, method, body);
+  } finally {
+    changesRunning--;
+  }
+}
+
+async function send<T>(path: string, method: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -85,13 +98,6 @@ export function AppProvider({
   const [toast, setToast] = useState<ToastState | null>(null);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
-  const router = useRouter();
-  const [loaded, setLoaded] = useState(initialTasks);
-  if (loaded !== initialTasks) {
-    setLoaded(initialTasks);
-    setAllTasks(initialTasks);
-    setNotes(initialNotes);
-  }
   const toastCount = useRef(0);
   const latestTasks = useRef(allTasks);
 
@@ -114,10 +120,22 @@ export function AppProvider({
   // made on another device when this tab comes back into view.
   useEffect(() => {
     const updateToday = () => setToday(todayISO());
-    const onVisible = () => {
+    // Not router.refresh(): when that fails it reloads the page, which would end a recording.
+    const onVisible = async () => {
       if (document.visibilityState !== "visible") return;
       updateToday();
-      router.refresh();
+      const before = changesStarted;
+      try {
+        const [{ tasks }, { notes: latestNotes }] = await Promise.all([
+          send<{ tasks: Task[] }>("/api/tasks?deleted=1", "GET"),
+          send<{ notes: Note[] }>("/api/notes", "GET"),
+        ]);
+        if (changesRunning > 0 || changesStarted !== before) return;
+        setAllTasks(tasks);
+        setNotes(latestNotes);
+      } catch {
+        // Offline or logged out. Keep what is on screen; the next change will say so.
+      }
     };
     const timer = setInterval(updateToday, 60_000);
     document.addEventListener("visibilitychange", onVisible);
@@ -125,7 +143,7 @@ export function AppProvider({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [router]);
+  }, []);
 
   const actions = useMemo(() => {
     const patchTask: AppState["patchTask"] = async (id, patch, done) => {

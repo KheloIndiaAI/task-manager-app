@@ -8,6 +8,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Task Manager",
   description: "Record a note, review the tasks it contains, and work through them.",
+  icons: { icon: "/icon.svg", apple: "/icons/apple-180.png" },
+  appleWebApp: { capable: true, title: "Tasks", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
