@@ -31,7 +31,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     registerServiceWorker();
-    // The "New note" shortcut on the installed app's icon opens /?capture=1.
+    // The "New note" shortcut on the installed app's icon opens /engagement?capture=1.
     if (new URLSearchParams(window.location.search).has("capture")) {
       window.history.replaceState(null, "", window.location.pathname);
       setCaptureOpen(true);

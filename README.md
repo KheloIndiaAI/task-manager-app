@@ -12,7 +12,7 @@ suggested tasks before they are added.
 3. **Do.** Tasks move through To do, In progress and Done. Completing a repeating task creates the next one.
 4. **Look back.** Finished tasks stay in the history and can be reopened. Deleted tasks can be restored for 30 days.
 
-The screens are Home (the dashboard), Tasks (list, board and matrix), Notes and Settings.
+The screens are Engagement (the schedule sheet, where the app opens), Notes, Enhance and Settings.
 
 **Urgency** is worked out each time a task is shown, so it rises as the due date gets closer.
 Time pressure you mention ("ASAP") also counts, and you can set urgency yourself.

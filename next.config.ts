@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfkit"],
+  // The Engagement sheet is the app's first page. Apps installed earlier still open "/", and
+  // "/?capture=1" keeps its query, so the "New note" shortcut still works.
+  async redirects() {
+    return [{ source: "/", destination: "/engagement", permanent: false }];
+  },
   // Browsers must always get the latest service worker, or an old one could stay in use.
   async headers() {
     return [

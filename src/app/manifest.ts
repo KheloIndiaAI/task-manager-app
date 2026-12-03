@@ -7,7 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Engage",
     description: "Record a note, review the tasks it contains, and work through them.",
     lang: "en",
-    start_url: "/",
+    // The id stays "/" so phones keep treating this as the app they already installed.
+    start_url: "/engagement",
     scope: "/",
     display: "standalone",
     background_color: "#f5f6fa",
@@ -20,7 +21,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     // Shown on a long press of the app icon.
     shortcuts: [
-      { name: "New note", url: "/?capture=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "New note", url: "/engagement?capture=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Engagement", url: "/engagement", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
   };

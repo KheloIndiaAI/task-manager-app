@@ -15,5 +15,5 @@ it.each([
   "/.//evil.example",
   "javascript:alert(1)",
 ])("sends %j home", (next) => {
-  expect(safePath(next)).toBe("/");
+  expect(safePath(next)).toBe("/engagement");
 });
