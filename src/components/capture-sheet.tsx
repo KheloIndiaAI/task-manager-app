@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { FileAudio, Keyboard, Loader2, Mic, Pause, Play, Sparkles, Square } from "lucide-react";
 import { audioExtension, prepareAudio } from "@/lib/audio";
 import { formatSeconds, formatTimestamp } from "@/lib/format";
@@ -126,10 +127,22 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
     return (
       <Sheet title={note.status === "review" ? "Review tasks" : "Note saved"} onClose={onClose}>
         {note.summary && <p className="mb-4 text-sm leading-6 text-muted">{note.summary}</p>}
+        {note.engagementIds.length > 0 && (
+          <p className="mb-4 text-sm text-accent-ink">
+            Added {note.engagementIds.length} {note.engagementIds.length === 1 ? "entry" : "entries"} to the{" "}
+            <Link href="/engagement" onClick={onClose} className="underline underline-offset-4">
+              Engagement sheet
+            </Link>
+            .
+          </p>
+        )}
         {note.status === "review" && <ReviewList note={note} onFinished={onClose} />}
         {note.status === "sorted" && (
           <>
-            <p>No tasks were found in this note. It&apos;s saved under Notes.</p>
+            <p>
+              {note.engagementIds.length > 0 ? "No further tasks were found in this note." : "No tasks were found in this note."}{" "}
+              It&apos;s saved under Notes.
+            </p>
             <button type="button" className={`${btn.primary} mt-4`} onClick={onClose}>
               Close
             </button>

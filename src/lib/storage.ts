@@ -1,6 +1,6 @@
 import { Redis } from "@upstash/redis";
 import { blankTask } from "./task-logic";
-import type { NewTask, Note, PushSubscriptionRecord, Task, Urgency } from "./types";
+import type { Engagement, NewEngagement, NewTask, Note, PushSubscriptionRecord, Task, Urgency } from "./types";
 
 // Only the live site may use the live keys. Local runs and Vercel previews get their own,
 // because they are often configured with the same Redis database.
@@ -20,8 +20,8 @@ const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_U
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const redis = redisUrl && redisToken ? new Redis({ url: redisUrl, token: redisToken }) : null;
 
-type Kind = "task" | "note" | "push";
-type Records = { task: Task; note: Note; push: PushSubscriptionRecord };
+type Kind = "task" | "note" | "push" | "engagement";
+type Records = { task: Task; note: Note; push: PushSubscriptionRecord; engagement: Engagement };
 type MemStore = { [K in Kind]: Map<string, Records[K]> };
 
 const globalForMem = globalThis as unknown as { __taskManagerStore?: MemStore };
@@ -29,6 +29,7 @@ const mem: MemStore = (globalForMem.__taskManagerStore ??= {
   task: new Map(),
   note: new Map(),
   push: new Map(),
+  engagement: new Map(),
 });
 
 if (!redis) {
@@ -86,9 +87,14 @@ function upgradeNote(raw: Note): Note {
     ...raw,
     suggestions: raw.suggestions ?? [],
     taskIds: raw.taskIds ?? [],
+    engagementIds: raw.engagementIds ?? [],
     status: raw.status ?? "sorted",
     error: raw.error ?? null,
   };
+}
+
+function upgradeEngagement(raw: Engagement): Engagement {
+  return { ...raw, tone: raw.tone ?? "normal", venue: raw.venue ?? "", deletedAt: raw.deletedAt ?? null };
 }
 
 // ---- Tasks ----
@@ -124,6 +130,41 @@ export async function updateTask(id: string, patch: Partial<NewTask>): Promise<T
 
 export async function purgeTask(id: string): Promise<boolean> {
   return remove("task", id);
+}
+
+// ---- Engagements ----
+
+/** Includes recently deleted engagements; callers that only want live ones use listEngagements. */
+export async function listAllEngagements(): Promise<Engagement[]> {
+  return (await readAll("engagement")).map(upgradeEngagement);
+}
+
+export async function listEngagements(): Promise<Engagement[]> {
+  return (await listAllEngagements()).filter((engagement) => !engagement.deletedAt);
+}
+
+export async function getEngagement(id: string): Promise<Engagement | null> {
+  const engagement = await readOne("engagement", id);
+  return engagement ? upgradeEngagement(engagement) : null;
+}
+
+export async function createEngagements(inputs: NewEngagement[]): Promise<Engagement[]> {
+  const now = new Date().toISOString();
+  const engagements = inputs.map((input) => ({ ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
+  await writeMany("engagement", engagements);
+  return engagements;
+}
+
+export async function updateEngagement(id: string, patch: Partial<NewEngagement>): Promise<Engagement | null> {
+  const existing = await getEngagement(id);
+  if (!existing) return null;
+  const updated: Engagement = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+  await writeMany("engagement", [updated]);
+  return updated;
+}
+
+export async function purgeEngagement(id: string): Promise<boolean> {
+  return remove("engagement", id);
 }
 
 // ---- Notes ----

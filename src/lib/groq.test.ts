@@ -37,6 +37,32 @@ describe("parseExtraction", () => {
   });
 });
 
+describe("parseExtraction engagements", () => {
+  const withEngagements = (engagements: unknown) =>
+    JSON.stringify({ summary: "A call.", tasks: [], engagements });
+
+  it("reads a good engagement", () => {
+    const result = parseExtraction(
+      withEngagements([{ subject: "Review meeting", venue: "VC", date: "2026-06-15", time: "10:00 AM", tone: "flag" }]),
+      transcript
+    );
+    expect(result?.engagements[0]).toMatchObject({ subject: "Review meeting", venue: "VC", tone: "flag" });
+  });
+
+  it("defaults to an empty list when missing, not a failure", () => {
+    expect(parseExtraction(reply([]), transcript)?.engagements).toEqual([]);
+  });
+
+  it("drops subject-less entries and falls back to a normal tone", () => {
+    const result = parseExtraction(
+      withEngagements([{ venue: "x" }, { subject: "Call", tone: "URGENT" }]),
+      transcript
+    );
+    expect(result?.engagements).toHaveLength(1);
+    expect(result?.engagements[0]).toMatchObject({ subject: "Call", tone: "normal", date: null });
+  });
+});
+
 it("gives the model real weekday dates", () => {
   const days = calendar("2026-12-02").split("\n");
   expect(days[0]).toBe("Wednesday 2026-12-02 (today, aaj)");

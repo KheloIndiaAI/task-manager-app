@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { FileAudio, Keyboard, Mic, RefreshCw, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { CalendarClock, FileAudio, Keyboard, Mic, RefreshCw, Trash2 } from "lucide-react";
+import { formatDay } from "@/lib/dates";
 import { formatTimestamp } from "@/lib/format";
 import { STATUS_LABEL, type Note } from "@/lib/types";
 import { useApp } from "./app-provider";
@@ -15,10 +17,13 @@ const SOURCE = {
 };
 
 function NoteCard({ note }: { note: Note }) {
-  const { tasks, retryNote, deleteNote, setOpenTaskId } = useApp();
+  const { tasks, engagements, retryNote, deleteNote, setOpenTaskId } = useApp();
   const [finding, setFinding] = useState(false);
   const { label, icon: Icon } = SOURCE[note.source];
   const linked = tasks.filter((task) => task.noteId === note.id || note.taskIds.includes(task.id));
+  const linkedEngagements = engagements.filter(
+    (engagement) => engagement.noteId === note.id || note.engagementIds.includes(engagement.id)
+  );
 
   return (
     <article id={`note-${note.id}`} className={`${card} scroll-mt-6 target:border-accent`}>
@@ -56,6 +61,25 @@ function NoteCard({ note }: { note: Note }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {linkedEngagements.length > 0 && (
+        <div className="mt-3">
+          <Link
+            href="/engagement"
+            className="mb-1 flex items-center gap-2 px-2 text-xs font-medium text-muted hover:text-ink"
+          >
+            <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Added to the Engagement sheet
+          </Link>
+          <ul className="space-y-1">
+            {linkedEngagements.map((engagement) => (
+              <li key={engagement.id} className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 text-sm">
+                <span className="min-w-0 break-words font-medium">{engagement.subject}</span>
+                <span className="shrink-0 text-muted">{engagement.date ? formatDay(engagement.date) : "Unscheduled"}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {(note.summary || note.transcript.length > 280) && (

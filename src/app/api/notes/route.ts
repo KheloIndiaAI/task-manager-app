@@ -24,6 +24,8 @@ export async function POST(req: NextRequest) {
     error: findTasks ? "Finding tasks was interrupted. Try again." : null,
     suggestions: [],
     taskIds: [],
+    engagementIds: [],
   });
-  return NextResponse.json({ note: findTasks ? await findTasksInNote(note) : note }, { status: 201 });
+  const result = findTasks ? await findTasksInNote(note) : { note, engagements: [] };
+  return NextResponse.json({ note: result.note, engagements: result.engagements }, { status: 201 });
 }

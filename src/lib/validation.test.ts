@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createNoteSchema, createTaskSchema, formatZodError, patchTaskSchema, reviewNoteSchema } from "./validation";
+import {
+  createEngagementSchema,
+  createNoteSchema,
+  createTaskSchema,
+  formatZodError,
+  patchEngagementSchema,
+  patchTaskSchema,
+  reviewNoteSchema,
+} from "./validation";
 
 describe("createTaskSchema", () => {
   it("accepts a minimal task and trims the title", () => {
@@ -45,6 +53,30 @@ describe("notes", () => {
 
   it("allows accepting nothing", () => {
     expect(reviewNoteSchema.safeParse({ accepted: [] }).success).toBe(true);
+  });
+});
+
+describe("createEngagementSchema", () => {
+  it("accepts a minimal engagement and trims the subject", () => {
+    expect(createEngagementSchema.parse({ subject: "  Review meeting  " }).subject).toBe("Review meeting");
+  });
+
+  it.each([{}, { subject: "   " }, { subject: "x", date: "12/25/2026" }, { subject: "x", tone: "urgent" }])(
+    "rejects %j",
+    (input) => {
+      expect(createEngagementSchema.safeParse(input).success).toBe(false);
+    }
+  );
+});
+
+describe("patchEngagementSchema", () => {
+  it("accepts one field, and restoring", () => {
+    expect(patchEngagementSchema.safeParse({ venue: "Room 2" }).success).toBe(true);
+    expect(patchEngagementSchema.safeParse({ deletedAt: null }).success).toBe(true);
+  });
+
+  it.each([{}, { tone: "anything" }, { deletedAt: "2026-01-01" }])("rejects %j", (input) => {
+    expect(patchEngagementSchema.safeParse(input).success).toBe(false);
   });
 });
 

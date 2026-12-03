@@ -8,6 +8,10 @@ const dueDateSchema = z.string().refine(isRealDate, "must be a real date, YYYY-M
 const ownersSchema = z.array(z.string().trim().min(1).max(40)).max(5);
 const titleSchema = z.string().trim().min(1, "title is required").max(200);
 const descriptionSchema = z.string().max(2000);
+const engagementToneSchema = z.enum(["normal", "flag", "travel"]);
+const timeSchema = z.string().trim().max(60).nullable();
+const subjectSchema = z.string().trim().min(1, "subject is required").max(200);
+const venueSchema = z.string().trim().max(200);
 
 export const createTaskSchema = z.object({
   title: titleSchema,
@@ -29,6 +33,26 @@ export const patchTaskSchema = z
     dueDate: dueDateSchema,
     owners: ownersSchema,
     repeat: repeatSchema,
+    deletedAt: z.null(),
+  })
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, { message: "no valid fields to update" });
+
+export const createEngagementSchema = z.object({
+  date: dueDateSchema.optional(),
+  time: timeSchema.optional(),
+  subject: subjectSchema,
+  venue: venueSchema.optional(),
+  tone: engagementToneSchema.optional(),
+});
+
+export const patchEngagementSchema = z
+  .object({
+    date: dueDateSchema,
+    time: timeSchema,
+    subject: subjectSchema,
+    venue: venueSchema,
+    tone: engagementToneSchema,
     deletedAt: z.null(),
   })
   .partial()

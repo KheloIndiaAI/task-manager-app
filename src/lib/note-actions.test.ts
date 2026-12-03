@@ -26,6 +26,7 @@ const note = (suggestions: Suggestion[] = []) =>
     error: null,
     suggestions,
     taskIds: [],
+    engagementIds: [],
   });
 
 beforeEach(() => {
@@ -33,16 +34,32 @@ beforeEach(() => {
 });
 
 it("saves suggestions for review without creating tasks", async () => {
-  vi.mocked(extractTasks).mockResolvedValue({ summary: "A call.", suggestions: [suggestion] });
+  vi.mocked(extractTasks).mockResolvedValue({ summary: "A call.", suggestions: [suggestion], engagements: [] });
   const before = (await listTasks()).length;
-  expect(await findTasksInNote(await note())).toMatchObject({ status: "review", suggestions: [suggestion] });
+  const result = await findTasksInNote(await note());
+  expect(result.note).toMatchObject({ status: "review", suggestions: [suggestion] });
   expect(await listTasks()).toHaveLength(before);
 });
 
 it("keeps the note and says so when the AI fails", async () => {
   vi.mocked(extractTasks).mockRejectedValue(new GroqError("Free limit reached."));
   const failed = await findTasksInNote(await note());
-  expect(failed).toMatchObject({ status: "failed", error: "Free limit reached.", transcript: "I need to call Ravi" });
+  expect(failed.note).toMatchObject({ status: "failed", error: "Free limit reached.", transcript: "I need to call Ravi" });
+  expect(failed.engagements).toEqual([]);
+});
+
+it("adds engagements straight to the sheet, with no review step", async () => {
+  vi.mocked(extractTasks).mockResolvedValue({
+    summary: "A meeting.",
+    suggestions: [],
+    engagements: [
+      { date: "2026-06-20", time: "10:00 AM", subject: "Review meeting", venue: "VC", tone: "normal", sourceQuote: null },
+    ],
+  });
+  const result = await findTasksInNote(await note());
+  expect(result.note).toMatchObject({ status: "sorted" });
+  expect(result.engagements).toMatchObject([{ subject: "Review meeting", venue: "VC" }]);
+  expect(result.note?.engagementIds).toEqual([result.engagements[0].id]);
 });
 
 it("adds only accepted suggestions, once, with the edits made", async () => {

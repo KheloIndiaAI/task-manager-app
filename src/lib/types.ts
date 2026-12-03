@@ -5,6 +5,7 @@ export type TaskStatus = "todo" | "in_progress" | "done";
 export type Repeat = "daily" | "weekly" | "monthly";
 export type NoteSource = "live" | "upload" | "typed";
 export type NoteStatus = "plain" | "review" | "sorted" | "failed";
+export type EngagementTone = "normal" | "flag" | "travel";
 
 export const LEVELS: Level[] = ["critical", "high", "medium", "low"];
 export const STATUSES: TaskStatus[] = ["todo", "in_progress", "done"];
@@ -24,6 +25,14 @@ export const LEVEL_LABEL: Record<Level, string> = {
 };
 
 export const LEVEL_RANK: Record<Level, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+export const ENGAGEMENT_TONES: EngagementTone[] = ["normal", "flag", "travel"];
+
+export const ENGAGEMENT_TONE_LABEL: Record<EngagementTone, string> = {
+  normal: "Standard",
+  flag: "Important",
+  travel: "Travel",
+};
 
 export interface Task {
   id: string;
@@ -72,8 +81,26 @@ export interface Note {
   error: string | null;
   suggestions: Suggestion[];
   taskIds: string[];
+  engagementIds: string[];
   createdAt: string;
 }
+
+/** A calendar entry: a meeting, call, event or trip with a time and a place, not an action item. */
+export interface Engagement {
+  id: string;
+  date: string | null; // YYYY-MM-DD, null while not yet scheduled
+  time: string | null; // free text, e.g. "05:00 PM" or "10:00 AM - 12:00 PM"
+  subject: string;
+  venue: string;
+  tone: EngagementTone;
+  noteId: string | null;
+  sourceQuote: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type NewEngagement = Omit<Engagement, "id" | "createdAt" | "updatedAt">;
 
 export interface PushSubscriptionRecord {
   id: string;

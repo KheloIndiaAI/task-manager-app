@@ -1,22 +1,48 @@
 import { extractTasks, GroqError } from "./groq";
-import { createTasks, getNote, updateNote } from "./storage";
+import { createEngagements, createTasks, getNote, updateNote } from "./storage";
 import { blankTask } from "./task-logic";
-import type { Level, Note, Task } from "./types";
+import type { Engagement, Level, Note, Task } from "./types";
 
-/** Runs the AI on a saved note. A failure is recorded on the note, so the text is never lost. */
-export async function findTasksInNote(note: Note): Promise<Note | null> {
+export interface FoundInNote {
+  note: Note | null;
+  engagements: Engagement[];
+}
+
+/**
+ * Runs the AI on a saved note. A failure is recorded on the note, so the text is never lost.
+ * Engagements (meetings, calls, travel) are added straight to the sheet, with no review step;
+ * tasks still wait for review, since accepting one commits to doing it.
+ */
+export async function findTasksInNote(note: Note): Promise<FoundInNote> {
   try {
-    const { summary, suggestions } = await extractTasks(note.transcript);
-    return updateNote(note.id, {
+    const { summary, suggestions, engagements: drafts } = await extractTasks(note.transcript);
+    const engagements =
+      drafts.length > 0
+        ? await createEngagements(
+            drafts.map((draft) => ({
+              date: draft.date,
+              time: draft.time,
+              subject: draft.subject,
+              venue: draft.venue,
+              tone: draft.tone,
+              noteId: note.id,
+              sourceQuote: draft.sourceQuote,
+              deletedAt: null,
+            }))
+          )
+        : [];
+    const updated = await updateNote(note.id, {
       summary,
       suggestions,
+      engagementIds: [...note.engagementIds, ...engagements.map((item) => item.id)],
       error: null,
       status: suggestions.length > 0 ? "review" : "sorted",
     });
+    return { note: updated, engagements };
   } catch (err) {
     console.error("[notes] finding tasks failed:", err);
     const error = err instanceof GroqError ? err.message : "Finding tasks didn't work. Try again in a moment.";
-    return updateNote(note.id, { status: "failed", error });
+    return { note: await updateNote(note.id, { status: "failed", error }), engagements: [] };
   }
 }
 

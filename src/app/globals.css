@@ -175,4 +175,23 @@ dialog.sheet[open] {
   .no-print {
     display: none !important;
   }
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: light;
+    --c-page: #ffffff;
+    --c-surface: #ffffff;
+    --c-ink: #000000;
+  }
+  body {
+    background: #fff;
+  }
+  #engagement-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  #engagement-sheet * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 }

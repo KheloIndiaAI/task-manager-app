@@ -44,3 +44,11 @@ export function weekdayIndex(iso: string): number {
 export function formatDay(iso: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }): string {
   return new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(toUTC(iso));
 }
+
+/** Minutes since midnight, in the app's time zone, so "past" comparisons agree with `todayISO`. */
+export function nowMinutes(now: Date = new Date(), timeZone: string = APP_TIMEZONE): number {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(now)
+    .reduce<Record<string, string>>((acc, part) => ({ ...acc, [part.type]: part.value }), {});
+  return Number(parts.hour) * 60 + Number(parts.minute);
+}

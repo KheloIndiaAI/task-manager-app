@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { todayISO } from "@/lib/dates";
 import type { AcceptedSuggestion } from "@/lib/note-actions";
 import type { QuickAddResult } from "@/lib/quick-add";
-import type { NewTask, Note, NoteSource, Task } from "@/lib/types";
+import type { Engagement, NewEngagement, NewTask, Note, NoteSource, Task } from "@/lib/types";
 
 interface ToastState {
   id: number;
@@ -17,6 +17,7 @@ interface AppState {
   tasks: Task[];
   deletedTasks: Task[];
   notes: Note[];
+  engagements: Engagement[];
   owners: string[];
   today: string;
   authEnabled: boolean;
@@ -35,6 +36,9 @@ interface AppState {
   retryNote: (id: string) => Promise<void>;
   reviewNote: (id: string, accepted: AcceptedSuggestion[]) => Promise<boolean>;
   deleteNote: (id: string) => Promise<void>;
+  addEngagement: (input: Partial<NewEngagement> & { subject: string }) => Promise<boolean>;
+  patchEngagement: (id: string, patch: Partial<NewEngagement>) => Promise<void>;
+  deleteEngagement: (engagement: Engagement) => Promise<void>;
 }
 
 const AppContext = createContext<AppState | null>(null);
@@ -82,28 +86,36 @@ const byId = <T extends { id: string }>(list: T[], item: T) => list.map((x) => (
 export function AppProvider({
   initialTasks,
   initialNotes,
+  initialEngagements,
   initialToday,
   authEnabled,
   children,
 }: {
   initialTasks: Task[];
   initialNotes: Note[];
+  initialEngagements: Engagement[];
   initialToday: string;
   authEnabled: boolean;
   children: ReactNode;
 }) {
   const [allTasks, setAllTasks] = useState(initialTasks);
   const [notes, setNotes] = useState(initialNotes);
+  const [allEngagements, setAllEngagements] = useState(initialEngagements);
   const [today, setToday] = useState(initialToday);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
   const toastCount = useRef(0);
   const latestTasks = useRef(allTasks);
+  const latestEngagements = useRef(allEngagements);
 
   useEffect(() => {
     latestTasks.current = allTasks;
   }, [allTasks]);
+
+  useEffect(() => {
+    latestEngagements.current = allEngagements;
+  }, [allEngagements]);
 
   const show = useCallback((message: string, undo?: () => void, tone: ToastState["tone"] = "info") => {
     setToast({ id: ++toastCount.current, message, tone, undo });
@@ -126,13 +138,15 @@ export function AppProvider({
       updateToday();
       const before = changesStarted;
       try {
-        const [{ tasks }, { notes: latestNotes }] = await Promise.all([
+        const [{ tasks }, { notes: latestNotes }, { engagements }] = await Promise.all([
           send<{ tasks: Task[] }>("/api/tasks?deleted=1", "GET"),
           send<{ notes: Note[] }>("/api/notes", "GET"),
+          send<{ engagements: Engagement[] }>("/api/engagements?deleted=1", "GET"),
         ]);
         if (changesRunning > 0 || changesStarted !== before) return;
         setAllTasks(tasks);
         setNotes(latestNotes);
+        setAllEngagements(engagements);
       } catch {
         // Offline or logged out. Keep what is on screen; the next change will say so.
       }
@@ -209,14 +223,23 @@ export function AppProvider({
         }
       },
       addNote: async (transcript: string, source: NoteSource, findTasks: boolean) => {
-        const { note } = await api<{ note: Note }>("/api/notes", "POST", { transcript, source, findTasks });
+        const { note, engagements } = await api<{ note: Note; engagements: Engagement[] }>("/api/notes", "POST", {
+          transcript,
+          source,
+          findTasks,
+        });
         setNotes((list) => [note, ...list]);
+        if (engagements.length > 0) setAllEngagements((list) => [...list, ...engagements]);
         return note;
       },
       retryNote: async (id: string) => {
         try {
-          const { note } = await api<{ note: Note }>(`/api/notes/${id}/extract`, "POST");
+          const { note, engagements } = await api<{ note: Note; engagements: Engagement[] }>(
+            `/api/notes/${id}/extract`,
+            "POST"
+          );
           setNotes((list) => byId(list, note));
+          if (engagements.length > 0) setAllEngagements((list) => [...list, ...engagements]);
           if (note.status === "failed") show(note.error ?? "That didn't work.", undefined, "error");
         } catch (err) {
           fail(err);
@@ -243,6 +266,40 @@ export function AppProvider({
           fail(err);
         }
       },
+      addEngagement: async (input: Partial<NewEngagement> & { subject: string }) => {
+        try {
+          const { engagement } = await api<{ engagement: Engagement }>("/api/engagements", "POST", input);
+          setAllEngagements((list) => [...list, engagement]);
+          return true;
+        } catch (err) {
+          fail(err);
+          return false;
+        }
+      },
+      patchEngagement: async (id: string, patch: Partial<NewEngagement>) => {
+        const before = latestEngagements.current.find((item) => item.id === id);
+        setAllEngagements((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+        try {
+          const { engagement } = await api<{ engagement: Engagement }>(`/api/engagements/${id}`, "PATCH", patch);
+          setAllEngagements((list) => byId(list, engagement));
+        } catch (err) {
+          if (before) setAllEngagements((list) => byId(list, before));
+          fail(err);
+        }
+      },
+      deleteEngagement: async (engagement: Engagement) => {
+        setAllEngagements((list) => byId(list, { ...engagement, deletedAt: new Date().toISOString() }));
+        try {
+          await api(`/api/engagements/${engagement.id}`, "DELETE");
+          show(`Deleted “${engagement.subject}”`, () => {
+            setAllEngagements((list) => byId(list, engagement));
+            void api(`/api/engagements/${engagement.id}`, "PATCH", { deletedAt: null });
+          });
+        } catch (err) {
+          setAllEngagements((list) => byId(list, engagement));
+          fail(err);
+        }
+      },
     };
   }, [show, fail]);
 
@@ -253,6 +310,7 @@ export function AppProvider({
       tasks,
       deletedTasks: allTasks.filter((task) => task.deletedAt),
       notes,
+      engagements: allEngagements.filter((engagement) => !engagement.deletedAt),
       owners: [...new Set(tasks.flatMap((task) => task.owners))].sort((a, b) => a.localeCompare(b)),
       today,
       authEnabled,
@@ -263,7 +321,7 @@ export function AppProvider({
       captureOpen,
       setCaptureOpen,
     };
-  }, [actions, allTasks, notes, today, authEnabled, toast, openTaskId, captureOpen]);
+  }, [actions, allTasks, notes, allEngagements, today, authEnabled, toast, openTaskId, captureOpen]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

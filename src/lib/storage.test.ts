@@ -1,16 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
+import { blankEngagement } from "./engagement-logic";
 import {
+  createEngagements,
   createNote,
   createTasks,
   deleteNote,
   deletePushSubscriptionByEndpoint,
+  getEngagement,
   getTask,
   listAllTasks,
+  listEngagements,
   listNotes,
   listPushSubscriptions,
   listTasks,
+  purgeEngagement,
   purgeTask,
   savePushSubscription,
+  updateEngagement,
   updateTask,
 } from "./storage";
 import { blankTask } from "./task-logic";
@@ -70,6 +76,7 @@ describe("notes", () => {
     error: null,
     suggestions: [],
     taskIds: [],
+    engagementIds: [],
   };
 
   it("lists newest first", async () => {
@@ -82,6 +89,23 @@ describe("notes", () => {
     expect((await listNotes()).map((item) => item.id)).toEqual([newer.id, older.id]);
     expect(await deleteNote(older.id)).toBe(true);
     expect(await deleteNote(older.id)).toBe(false);
+  });
+});
+
+describe("engagements", () => {
+  it("creates, lists, updates and purges", async () => {
+    const [a, b] = await createEngagements([blankEngagement("a"), { ...blankEngagement("b"), venue: "VC" }]);
+    expect((await listEngagements()).map((item) => item.id)).toEqual(expect.arrayContaining([a.id, b.id]));
+    expect(await updateEngagement(b.id, { venue: "Room 2" })).toMatchObject({ venue: "Room 2" });
+    expect(await purgeEngagement(a.id)).toBe(true);
+    expect(await getEngagement(a.id)).toBeNull();
+    expect(await purgeEngagement(a.id)).toBe(false);
+  });
+
+  it("hides deleted engagements but keeps them for restoring", async () => {
+    const [entry] = await createEngagements([blankEngagement("gone")]);
+    await updateEngagement(entry.id, { deletedAt: new Date().toISOString() });
+    expect((await listEngagements()).some((item) => item.id === entry.id)).toBe(false);
   });
 });
 
