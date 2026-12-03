@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { nowMinutes, todayISO } from "@/lib/dates";
 import { engagementDocx } from "@/lib/engagement-docx";
-import { engagementPdf } from "@/lib/engagement-pdf";
-import { buildSheet } from "@/lib/engagement-sheet";
-import { listEngagements } from "@/lib/storage";
+import { engagementPdf, fitSheetForFile } from "@/lib/engagement-pdf";
+import { sheetContent } from "@/lib/engagement-sheet";
+import { getSheetFormat, listEngagements } from "@/lib/storage";
 
 const FORMATS = {
   pdf: { render: engagementPdf, type: "application/pdf" },
@@ -19,7 +19,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "format must be pdf or docx" }, { status: 400 });
   }
   const today = todayISO();
-  const sheet = buildSheet(await listEngagements(), today, nowMinutes());
+  const [engagements, sheetFormat] = await Promise.all([listEngagements(), getSheetFormat()]);
+  const sheet = fitSheetForFile(sheetContent(engagements, sheetFormat, today, nowMinutes()));
   const name = `Engagement ${today.split("-").reverse().join(".")}.${format}`;
   return new NextResponse(await FORMATS[format].render(sheet), {
     headers: {

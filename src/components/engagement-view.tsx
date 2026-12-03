@@ -1,29 +1,42 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Carlito } from "next/font/google";
-import { FileText, History, Mic, Printer, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import type { Editor } from "@tiptap/core";
+import { FileText, History, Mic, Printer } from "lucide-react";
 import { nowMinutes, todayISO } from "@/lib/dates";
-import { compareEngagements, isPast } from "@/lib/engagement-logic";
-import {
-  buildDays,
-  buildSheet,
-  SHEET,
-  SHEET_COLOR,
-  subjectRuns,
-  UNSCHEDULED_HEADING,
-  unscheduledText,
-  whenSize,
-  type SheetDay,
-} from "@/lib/engagement-sheet";
-import { ENGAGEMENT_TONE_LABEL, ENGAGEMENT_TONES, type Engagement, type EngagementTone, type NewEngagement } from "@/lib/types";
+import { applyToEngagements, compareEngagements, isPast } from "@/lib/engagement-logic";
+import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
+import { clearFormatting, plainText, realign, restyle, sameText, tidy, withDefaults, type RichText } from "@/lib/rich-text";
+import { cellEntries, editCell, editCells } from "@/lib/sheet-edit";
+import { fitSheet, isOverfull, isShrunk } from "@/lib/sheet-layout";
+import { measureByTable } from "@/lib/sheet-measure";
+import type { Engagement, SheetChange } from "@/lib/types";
 import { useApp } from "./app-provider";
-import { btn, Empty, field, Sheet } from "./ui";
+import { EngagementDetails } from "./engagement-details";
+import {
+  alignSelection,
+  clearSelection,
+  readEditor,
+  selectionLook,
+  sharedLook,
+  SheetCellEditor,
+  styleSelection,
+  type CursorStart,
+} from "./sheet-cell-editor";
+import { sheetFonts } from "./sheet-fonts";
+import { sheetGrid, SheetTable } from "./sheet-table";
+import { baseStyle, SheetText } from "./sheet-text";
+import { SheetToolbar } from "./sheet-toolbar";
+import { btn, Empty } from "./ui";
 
-const carlito = Carlito({ weight: "700", subsets: ["latin"], preload: false });
+interface Moment {
+  today: string;
+  minutesNow: number;
+}
 
 /** Re-renders once a minute, in the app's time zone, so past entries drop off on their own. */
-function useClock() {
+function useClock(): Moment {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setTick((value) => value + 1), 60_000);
@@ -33,242 +46,345 @@ function useClock() {
   return { today: todayISO(), minutesNow: nowMinutes() };
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-sm font-medium">{label}</span>
-      {children}
-    </label>
-  );
+interface Spot {
+  row: number;
+  col: number;
+}
+interface Range {
+  from: Spot;
+  to: Spot;
 }
 
-function EngagementForm({
-  initial,
-  busy,
-  onSave,
-  onCancel,
-}: {
-  initial: NewEngagement;
-  busy: boolean;
-  onSave: (value: NewEngagement) => void;
-  onCancel?: () => void;
-}) {
-  const [draft, setDraft] = useState(initial);
-  const edit = (change: Partial<NewEngagement>) => setDraft((value) => ({ ...value, ...change }));
+const spotOf = (target: EventTarget | null): Spot | null => {
+  const cell = target instanceof Element ? target.closest<HTMLElement>("td[data-row]") : null;
+  return cell ? { row: Number(cell.dataset.row), col: Number(cell.dataset.col) } : null;
+};
 
-  return (
-    <div className="space-y-4">
-      <Row label="Subject">
-        <input
-          className={field}
-          maxLength={200}
-          value={draft.subject}
-          onChange={(event) => edit({ subject: event.target.value })}
-          autoFocus
-        />
-      </Row>
-      <div className="grid grid-cols-2 gap-3">
-        <Row label="Date">
-          <input
-            type="date"
-            className={field}
-            value={draft.date ?? ""}
-            onChange={(event) => edit({ date: event.target.value || null })}
-          />
-        </Row>
-        <Row label="Time">
-          <input
-            className={field}
-            placeholder="05:00 PM"
-            maxLength={60}
-            value={draft.time ?? ""}
-            onChange={(event) => edit({ time: event.target.value || null })}
-          />
-        </Row>
-      </div>
-      <Row label="Venue">
-        <input className={field} maxLength={200} value={draft.venue} onChange={(event) => edit({ venue: event.target.value })} />
-      </Row>
-      <Row label="Type">
-        <select
-          className={field}
-          value={draft.tone}
-          onChange={(event) => edit({ tone: event.target.value as EngagementTone })}
-        >
-          {ENGAGEMENT_TONES.map((tone) => (
-            <option key={tone} value={tone}>
-              {ENGAGEMENT_TONE_LABEL[tone]}
-            </option>
-          ))}
-        </select>
-      </Row>
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className={`${btn.primary} min-h-11`}
-          disabled={busy || !draft.subject.trim()}
-          onClick={() => onSave({ ...draft, subject: draft.subject.trim() })}
-        >
-          Save
-        </button>
-        {onCancel && (
-          <button type="button" className={`${btn.ghost} min-h-11`} disabled={busy} onClick={onCancel}>
-            Cancel
-          </button>
-        )}
-      </div>
-    </div>
+function cellsIn(grid: SheetCell[][][], range: Range | null): SheetCell[] {
+  if (!range) return [];
+  const between = (a: number, b: number, value: number) => value >= Math.min(a, b) && value <= Math.max(a, b);
+  const cells = grid.flatMap((columns, row) =>
+    between(range.from.row, range.to.row, row)
+      ? columns.flatMap((list, col) => (between(range.from.col, range.to.col, col) ? list : []))
+      : []
   );
-}
-
-function EditSheet({ entry, onClose }: { entry: Engagement; onClose: () => void }) {
-  const { patchEngagement, deleteEngagement } = useApp();
-  const [busy, setBusy] = useState(false);
-
-  return (
-    <Sheet title="Engagement" onClose={onClose}>
-      <EngagementForm
-        initial={entry}
-        busy={busy}
-        onSave={async (value) => {
-          setBusy(true);
-          await patchEngagement(entry.id, value);
-          setBusy(false);
-          onClose();
-        }}
-      />
-      <div className="mt-4 border-t border-line pt-3">
-        <button
-          type="button"
-          className={btn.danger}
-          onClick={() => {
-            onClose();
-            void deleteEngagement(entry);
-          }}
-        >
-          <Trash2 className="h-4 w-4" aria-hidden /> Delete
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
-const columnLine = `1px solid ${SHEET_COLOR.columnLine}`;
-const rowLine = `1px solid ${SHEET_COLOR.rowLine}`;
-const venueLine = `1px solid ${SHEET_COLOR.venueLine}`;
-
-function SheetTable({ days, onOpen }: { days: SheetDay[]; onOpen: (entry: Engagement) => void }) {
-  return (
-    <table className="w-full table-fixed border-collapse">
-      <colgroup>
-        <col className="w-[88px] sm:w-[21%]" />
-        <col />
-        <col className="w-[78px] sm:w-[19.5%]" />
-      </colgroup>
-      <thead>
-        <tr style={{ background: SHEET_COLOR.header }}>
-          {SHEET.headings.map((heading) => (
-            <th
-              key={heading}
-              scope="col"
-              className="h-[1.9em] text-center align-middle text-white"
-              style={{ border: columnLine, borderBottom: rowLine }}
-            >
-              <span className="text-[0.727em]">{heading}</span>
-            </th>
-          ))}
-        </tr>
-      </thead>
-      {days.map((day) => (
-        <tbody key={day.date} className="break-inside-avoid" style={{ background: day.fill }}>
-          {day.lines.map(({ date, time, entry, venue }, index) => {
-            const edge = `${index === 0 ? "pt-[0.45em]" : ""} ${index === day.lines.length - 1 ? "pb-[0.32em]" : ""}`;
-            const borderTop = index === 0 ? rowLine : undefined;
-            const borderBottom = index === day.lines.length - 1 ? rowLine : undefined;
-            return (
-              <tr key={entry?.id ?? "date"} className="align-top">
-                <td
-                  className={`pl-[0.45em] pr-px ${edge}`}
-                  style={{ borderLeft: columnLine, borderRight: columnLine, borderTop, borderBottom }}
-                >
-                  <span className="block" style={{ fontSize: `${whenSize({ date, time }) / SHEET.entrySize}em` }}>
-                    {date && (
-                      <span className="whitespace-nowrap" style={{ color: SHEET_COLOR.date }}>
-                        {date}
-                      </span>
-                    )}
-                    {date && time && " "}
-                    {time && (
-                      <span className={date ? "whitespace-nowrap" : "break-words"} style={{ color: SHEET_COLOR.time }}>
-                        {time}
-                      </span>
-                    )}
-                  </span>
-                </td>
-                <td className={`pl-[0.45em] pr-px ${edge}`} style={{ borderTop, borderBottom }}>
-                  {entry && (
-                    <button
-                      type="button"
-                      aria-label={`Edit ${entry.subject}`}
-                      onClick={() => onOpen(entry)}
-                      className="block w-full cursor-pointer break-words text-left hover:underline max-sm:pb-3 print:pb-0"
-                    >
-                      {subjectRuns(entry).map((run, at) => (
-                        <span key={at} style={{ color: run.color }}>
-                          {run.text}
-                        </span>
-                      ))}
-                    </button>
-                  )}
-                </td>
-                {venue && (
-                  <td
-                    rowSpan={venue.span}
-                    className={`break-words px-[0.2em] text-center align-middle ${edge}`}
-                    style={{
-                      color: SHEET_COLOR.venue,
-                      borderLeft: venueLine,
-                      borderRight: venueLine,
-                      borderTop: index === 0 ? venueLine : undefined,
-                      borderBottom: index + venue.span === day.lines.length ? venueLine : undefined,
-                    }}
-                  >
-                    <span className="block text-[0.909em] leading-[1.22]">{venue.text}</span>
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      ))}
-    </table>
-  );
+  return [...new Set(cells)];
 }
 
 export function EngagementView() {
-  const { engagements, setCaptureOpen } = useApp();
-  const { today, minutesNow } = useClock();
-  const [editing, setEditing] = useState<Engagement | null>(null);
+  const {
+    engagements,
+    sheetFormat,
+    setCaptureOpen,
+    addEngagement,
+    deleteEngagement,
+    saveSheet,
+    saveState,
+    flushSheet,
+    canUndoSheet,
+    canRedoSheet,
+    undoSheet,
+    redoSheet,
+    notify,
+  } = useApp();
+  const clock = useClock();
+  // Rows must not drop off the sheet while someone is typing in them.
+  const [frozen, setFrozen] = useState<Moment | null>(null);
+  const { today, minutesNow } = frozen ?? clock;
+  const [open, setOpen] = useState<{ key: string; start: CursorStart } | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [range, setRange] = useState<Range | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
+  const workspace = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; spot: Spot | null; ranging: boolean } | null>(null);
 
-  const sheet = buildSheet(engagements, today, minutesNow);
+  const sheet = useMemo(
+    () => fitSheet(sheetContent(engagements, sheetFormat, today, minutesNow), measureByTable),
+    [engagements, sheetFormat, today, minutesNow]
+  );
+  const grid = useMemo(() => sheetGrid(sheet), [sheet]);
+  const order = useMemo(() => [...new Set([sheet.title, ...sheet.headings, ...grid.flat(2)])], [sheet, grid]);
   const past = engagements.filter((entry) => isPast(entry, today, minutesNow)).sort(compareEngagements);
-  const isEmpty = sheet.days.length === 0 && sheet.unscheduled.length === 0;
+  const details = engagements.find((item) => item.id === detailsId);
+  const isEmpty = sheet.days.length === 0 && !sheet.box;
+
+  const openCell = (open && order.find((cell) => cell.key === open.key)) ?? null;
+  const selected = cellsIn(grid, range);
+  const selectedKeys = new Set(selected.map((cell) => cell.key));
+  const editorState = useSyncExternalStore(
+    useCallback(
+      (onChange: () => void) => {
+        editor?.on("transaction", onChange);
+        return () => void editor?.off("transaction", onChange);
+      },
+      [editor]
+    ),
+    () => editor?.state ?? null,
+    () => null
+  );
+  const look = openCell
+    ? editorState && selectionLook(editorState, openCell.base)
+    : selected.length > 0
+      ? sharedLook(
+          selected.flatMap((cell) => {
+            const runs = cell.text.flatMap((line) => line.runs);
+            return runs.length > 0 ? runs.map((run) => resolveRun(run, cell.base)) : [];
+          }).concat(selected.every((cell) => !plainText(cell.text)) ? [resolveRun({ text: "" }, selected[0].base)] : []),
+          selected.flatMap((cell) => cell.text.map((line) => line.align ?? cell.base.align))
+        )
+      : null;
+
+  // ---- Saving what was typed ----
+
+  const save = (change: SheetChange, message?: string) => {
+    const now = applyToEngagements(engagements, change);
+    const gone = now.filter((entry, at) => !entry.deletedAt && isPast(entry, today, minutesNow) && !isPast(engagements[at], today, minutesNow));
+    saveSheet(change);
+    if (message) notify(message);
+    else if (gone.length > 0) notify("That time has passed, so it's now under past entries.");
+  };
+
+  /** Saves the open cell. Safe to call at any time, as it does nothing when nothing was changed. */
+  const commit = () => {
+    if (!openCell || !editor || editor.isDestroyed) return;
+    const typed = readEditor(editor);
+    if (sameText(typed, tidy(openCell.text))) return;
+    const result = editCell(openCell.key, typed, sheet.days, sheetFormat);
+    if ("error" in result) notify(result.error, true);
+    else save(result.change, result.message);
+  };
+
+  const close = () => {
+    commit();
+    setOpen(null);
+    setEditor(null);
+    setRange(null);
+    setFrozen(null);
+  };
+
+  const openAt = (key: string, start: CursorStart) =>
+    // Now rather than after the click, or iPhones won't bring up the keyboard.
+    flushSync(() => {
+      commit();
+      setRange(null);
+      setEditor(null);
+      setFrozen({ today, minutesNow });
+      setOpen({ key, start });
+    });
+
+  const selectRange = (next: Range) => {
+    commit();
+    setOpen(null);
+    setEditor(null);
+    setFrozen({ today, minutesNow });
+    setRange(next);
+  };
+  const selectAll = () => grid.length > 0 && selectRange({ from: { row: 0, col: 0 }, to: { row: grid.length - 1, col: 2 } });
+
+  const move = (step: 1 | -1) => {
+    const next = order[order.findIndex((cell) => cell.key === openCell?.key) + step];
+    if (next) openAt(next.key, "all");
+    else close();
+  };
+
+  // ---- Toolbar ----
+
+  const changeSelected = (change: (text: RichText) => RichText) => save(editCells(selected, change, sheet.days, sheetFormat));
+  const entryId = openCell ? (cellEntries(openCell.key)[0] ?? null) : null;
+  const dayOf = (cell: SheetCell) =>
+    sheet.days.find(({ date, entries }) => cell.key === `day:${date}` || entries.some((entry) => cellEntries(cell.key).includes(entry.id)));
+  const days = [...new Set((openCell ? [openCell] : selected).map(dayOf).filter((day) => day !== undefined))];
+  const entry = engagements.find((item) => item.id === entryId) ?? (openCell ? days[0]?.entries[0] : undefined) ?? null;
+
+  const latest = useRef({ commit, close, undo: () => {}, redo: () => {}, selectAll, selected, entry, isActive: false });
+
+  const addRow = async () => {
+    flushSync(commit);
+    if (!latest.current.entry) return;
+    const { date, time } = latest.current.entry;
+    // With the same time it lands right under this row, whatever else the day holds.
+    const added = await addEngagement({ date, time, subject: "New engagement" });
+    if (added) openAt(`subject:${added.id}`, "all");
+  };
+
+  const undo = () => {
+    if (editor && openCell && editor.can().undo()) editor.chain().focus().undo().run();
+    else if (canUndoSheet) {
+      close();
+      undoSheet();
+    }
+  };
+  const redo = () => {
+    if (editor && openCell && editor.can().redo()) editor.chain().focus().redo().run();
+    else if (canRedoSheet) {
+      close();
+      redoSheet();
+    }
+  };
+
+  // ---- Things that happen outside the sheet ----
+
+  useLayoutEffect(() => {
+    latest.current = { commit, close, undo, redo, selectAll, selected, entry, isActive: Boolean(open || range) };
+  });
+
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (latest.current.isActive && !workspace.current?.contains(target)) latest.current.close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (document.querySelector("dialog[open]") || target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
+      const key = event.key.toLowerCase();
+      const command = event.ctrlKey || event.metaKey;
+      const action =
+        command && (key === "y" || (key === "z" && event.shiftKey))
+          ? latest.current.redo
+          : command && key === "z"
+            ? latest.current.undo
+            : command && key === "a"
+              ? latest.current.selectAll
+              : key === "escape" && latest.current.isActive
+                ? latest.current.close
+                : null;
+      if (!action) return;
+      event.preventDefault();
+      action();
+    };
+    const onCopy = (event: ClipboardEvent) => {
+      if (latest.current.selected.length === 0) return;
+      event.preventDefault();
+      event.clipboardData?.setData("text/plain", latest.current.selected.map((cell) => plainText(cell.text)).filter(Boolean).join("\n"));
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") latest.current.commit();
+    };
+    const onUnload = () => latest.current.commit();
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("beforeunload", onUnload);
+      // Going to another page of the app closes the sheet without a click outside it.
+      latest.current.commit();
+    };
+  }, []);
+
+  // ---- Pointer and keyboard on the sheet ----
+
+  const onPointerDown = (event: React.PointerEvent) => {
+    const spot = spotOf(event.target);
+    if (event.shiftKey && spot && (range || drag.current?.spot)) {
+      event.preventDefault();
+      selectRange({ from: range?.from ?? drag.current!.spot!, to: spot });
+      drag.current = { x: event.clientX, y: event.clientY, spot: range?.from ?? drag.current!.spot, ranging: true };
+      return;
+    }
+    drag.current = { x: event.clientX, y: event.clientY, spot, ranging: false };
+  };
+
+  const onPointerMove = (event: React.PointerEvent) => {
+    const start = drag.current;
+    const spot = spotOf(event.target);
+    // With a finger, dragging scrolls.
+    if (event.pointerType !== "mouse" || !(event.buttons & 1) || !start?.spot || !spot) return;
+    const moved = spot.row !== start.spot.row || spot.col !== start.spot.col;
+    if (!moved && !start.ranging) return;
+    start.ranging = true;
+    window.getSelection()?.removeAllRanges();
+    if (range?.to.row !== spot.row || range?.to.col !== spot.col) selectRange({ from: start.spot, to: spot });
+  };
+
+  const onClick = (event: React.MouseEvent) => {
+    if (drag.current?.ranging) return;
+    const key = (event.target as Element).closest<HTMLElement>("[data-cell]")?.dataset.cell;
+    if (!key) close();
+    else if (key !== open?.key) {
+      const to = { x: event.clientX, y: event.clientY };
+      openAt(key, { from: drag.current ?? to, to });
+    }
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const key = (event.target as HTMLElement).dataset.cell;
+    if (!key || (event.key !== "Enter" && event.key !== "F2" && event.key !== " ")) return;
+    event.preventDefault();
+    openAt(key, "end");
+  };
+
+  const draw = (cell: SheetCell, className = "") => {
+    const editing = openCell?.key === cell.key;
+    const state = editing ? "editing" : selectedKeys.has(cell.key) ? "selected" : undefined;
+    const common = { className: `sheet-cell ${className}`, style: baseStyle(cell.base), "data-cell": cell.key, "data-state": state };
+    return editing ? (
+      <div key={cell.key} {...common}>
+        <SheetCellEditor
+          cell={cell}
+          start={open!.start}
+          onReady={setEditor}
+          keys={{ onLeave: close, onMove: move, onSelectAll: selectAll, onUndo: undo, onRedo: redo }}
+        />
+      </div>
+    ) : (
+      <div key={cell.key} {...common} role="button" tabIndex={0} aria-label={`Edit ${cell.label.toLowerCase()}: ${plainText(cell.text) || "empty"}`}>
+        <SheetText text={cell.text} base={cell.base} />
+      </div>
+    );
+  };
+
+  // ---- Files ----
+
+  /** Holds the download back until the last edit has been saved, since the server makes the file. */
+  const onDownload = async (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!open && saveState === "saved") return;
+    event.preventDefault();
+    const link = event.currentTarget.href;
+    flushSync(close);
+    if (!(await flushSheet())) return;
+    const anchor = Object.assign(document.createElement("a"), { href: link, download: "" });
+    anchor.click();
+  };
+
+  const status =
+    saveState === "saving" ? (
+      "Saving…"
+    ) : saveState === "failed" ? (
+      <button type="button" className="min-h-9 font-semibold text-danger underline underline-offset-4" onClick={() => void flushSheet()}>
+        Not saved. Try again
+      </button>
+    ) : (
+      "Saved"
+    );
 
   return (
-    <div className="mx-auto max-w-[735px]">
-      <header className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div className={sheetFonts}>
+      <header className="no-print mx-auto mb-5 flex max-w-[735px] flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Engagement</h1>
         <div className="flex flex-wrap gap-2">
           {!isEmpty && (
             <>
-              <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=pdf" download>
+              <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=pdf" download onClick={onDownload}>
                 <FileText className="h-4 w-4" aria-hidden /> PDF
               </a>
-              <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=docx" download>
+              <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=docx" download onClick={onDownload}>
                 <FileText className="h-4 w-4" aria-hidden /> Word
               </a>
-              <button type="button" className={`${btn.secondary} max-sm:px-2.5`} onClick={() => window.print()}>
+              <button
+                type="button"
+                className={`${btn.secondary} max-sm:px-2.5`}
+                onClick={() => {
+                  flushSync(close);
+                  window.print();
+                }}
+              >
                 <Printer className="h-4 w-4" aria-hidden /> Print
               </button>
             </>
@@ -284,57 +400,96 @@ export function EngagementView() {
           <p>Tap Add to record, upload or type a note — meetings, calls and travel are picked out and added here automatically.</p>
         </Empty>
       ) : (
-        <>
+        <div ref={workspace}>
+          <SheetToolbar
+            look={look}
+            fill={days[0]?.fill ?? null}
+            canUndo={canUndoSheet || Boolean(openCell && editor?.can().undo())}
+            canRedo={canRedoSheet || Boolean(openCell && editor?.can().redo())}
+            hasRow={Boolean(entry)}
+            onUndo={undo}
+            onRedo={redo}
+            onStyle={(patch) =>
+              openCell && editor ? styleSelection(editor, patch) : changeSelected((text) => restyle(text, withDefaults(patch)))
+            }
+            onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
+            onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
+            onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.date, color])) } })}
+            onSelectAll={selectAll}
+            onAddRow={() => void addRow()}
+            onDetails={() => {
+              close();
+              setDetailsId(entry?.id ?? null);
+            }}
+            onDeleteRow={() => {
+              setOpen(null);
+              setEditor(null);
+              setFrozen(null);
+              if (entry) deleteEngagement(entry);
+            }}
+            status={status}
+          />
           <div
             id="engagement-sheet"
-            className={`${carlito.className} bg-white p-1.5 pb-3 text-[11px] leading-[1.22] text-black sm:p-6 sm:text-[11pt]`}
+            className="sheet-paper mx-auto max-w-[735px] bg-white p-1.5 pb-3 text-black sm:p-6"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onClick={onClick}
+            onKeyDown={onKeyDown}
           >
-            <p className="py-[0.8em] text-center" style={{ color: SHEET_COLOR.header }}>
-              <span className="text-[0.727em]">ENGAGEMENT</span>
-            </p>
-            {sheet.days.length > 0 && <SheetTable days={sheet.days} onOpen={setEditing} />}
-            {isEmpty && <p className="py-6 text-center">Nothing left upcoming. Past entries are below.</p>}
-            {sheet.unscheduled.length > 0 && (
-              <div className="mt-[1em] px-[0.45em] py-[0.2em]" style={{ background: SHEET_COLOR.shaded }}>
-                <p className="text-[0.909em]">{UNSCHEDULED_HEADING}</p>
-                <ul className="text-[0.909em]">
-                  {sheet.unscheduled.map((entry) => (
-                    <li key={entry.id}>
-                      <button
-                        type="button"
-                        aria-label={`Edit ${entry.subject}`}
-                        onClick={() => setEditing(entry)}
-                        className="block w-full cursor-pointer break-words text-left hover:underline max-sm:py-1.5 print:py-0"
-                      >
-                        {unscheduledText(entry)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            <div data-cell={sheet.title.key} className="sheet-title">
+              {draw(sheet.title)}
+            </div>
+            {isEmpty ? (
+              <p className="py-6 text-center text-sm">Nothing left upcoming. Past entries are below.</p>
+            ) : (
+              <SheetTable sheet={sheet} draw={draw} />
             )}
           </div>
-          <p className="no-print mt-2 text-sm text-muted">Select an entry to edit or delete it.</p>
-        </>
+          <p className="no-print mx-auto mt-2 max-w-[735px] text-sm text-muted">
+            Select any text to edit it. Enter starts a new line and Tab goes to the next cell. Drag across cells to format them together.{" "}
+            {isOverfull(sheet, measureByTable)
+              ? "There is too much here for one page, even at the smallest size."
+              : isShrunk(sheet)
+                ? "Text is made smaller on the printed page, later dates first, so that everything fits on one page."
+                : "Everything fits on one page at full size."}
+          </p>
+        </div>
       )}
 
       {past.length > 0 && (
-        <div className="no-print mt-4">
+        <div className="no-print mx-auto mt-4 max-w-[735px]">
           <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
             <History className="h-4 w-4" aria-hidden />
             {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
           </button>
-          {showPast && (
-            <div
-              className={`${carlito.className} mt-2 bg-white p-1.5 text-[11px] leading-[1.22] opacity-70 sm:p-6 sm:text-[11pt]`}
-            >
-              <SheetTable days={buildDays(past).reverse()} onOpen={setEditing} />
-            </div>
-          )}
+          {showPast && <PastSheet past={past} onOpen={(entry) => setDetailsId(entry.id)} />}
         </div>
       )}
 
-      {editing && <EditSheet key={editing.id} entry={editing} onClose={() => setEditing(null)} />}
+      {details && <EngagementDetails key={details.id} entry={details} onClose={() => setDetailsId(null)} />}
+    </div>
+  );
+}
+
+/** Newest first. Read only, apart from the details of each entry. */
+function PastSheet({ past, onOpen }: { past: Engagement[]; onOpen: (entry: Engagement) => void }) {
+  const sheet = assembleSheet({ days: groupByDate(past).reverse(), unscheduled: [], format: EMPTY_FORMAT });
+  const draw = (cell: SheetCell, className = "") => {
+    const entry = past.find((item) => cell.key === `subject:${item.id}`);
+    const text = <SheetText text={cell.text} base={cell.base} />;
+    const common = { className: `${className} whitespace-pre-wrap break-words`, style: baseStyle(cell.base) };
+    return entry ? (
+      <button type="button" {...common} className={`${common.className} block w-full hover:underline`} aria-label={`Edit ${entry.subject}`} onClick={() => onOpen(entry)}>
+        {text}
+      </button>
+    ) : (
+      <div {...common}>{text}</div>
+    );
+  };
+  return (
+    <div className="sheet-paper mt-2 bg-white p-1.5 opacity-70 sm:p-6">
+      <SheetTable sheet={sheet} draw={draw} />
     </div>
   );
 }

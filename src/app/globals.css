@@ -107,6 +107,55 @@ summary {
   }
 }
 
+/*
+ * The engagement sheet. Sizes are in points. --fit is the size that gets everything on one page, which
+ * is too small to read on a phone, so phones show the full size and only the printed page is fitted.
+ */
+.sheet-paper {
+  --pt: 1px;
+  --space: 1;
+  font-family: var(--sheet-calibri), var(--font-geist-sans), sans-serif;
+  font-weight: 700;
+  line-height: 1.2207;
+}
+.sheet-paper [style*="--full"] {
+  font-size: calc(var(--pt) * var(--full));
+}
+.sheet-title {
+  padding: 1px 0 calc(var(--pt) * 8 * var(--space));
+}
+.sheet-cell {
+  cursor: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media screen {
+  .sheet-cell[data-state="editing"] {
+    outline: 2px solid #1a73e8;
+    outline-offset: 1px;
+  }
+  .sheet-cell[data-state="selected"] {
+    background: rgb(26 115 232 / 0.18);
+  }
+}
+.sheet-cell .ProseMirror {
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+@media (min-width: 640px), print {
+  .sheet-paper {
+    --pt: 1pt;
+  }
+  .sheet-paper [style*="--full"] {
+    font-size: calc(var(--pt) * var(--fit));
+  }
+  .sheet-paper [style*="--fit-space"] {
+    --space: var(--fit-space);
+  }
+}
+
 dialog.sheet {
   margin: auto 0 0;
   width: 100%;

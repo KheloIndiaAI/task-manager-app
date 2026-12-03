@@ -4,132 +4,154 @@ import {
   buildDay,
   SHEET,
   SHEET_COLOR,
-  subjectRuns,
-  UNSCHEDULED_HEADING,
-  unscheduledText,
-  whenSize,
   type EngagementSheet,
+  type SheetContent,
   type SheetDay,
-  type SheetRun,
 } from "./engagement-sheet";
+import type { SheetFont } from "./rich-text";
+import {
+  fitSheet,
+  layoutBox,
+  layoutDay,
+  layoutHead,
+  LINE_HEIGHT,
+  PAGE,
+  RULE,
+  textHeight,
+  type Face,
+  type LaidDay,
+  type LaidLine,
+  type Measure,
+} from "./sheet-layout";
 
-// Carlito has the same letter widths as Calibri, which can't be embedded. Notes can be
-// written in Hindi, which Carlito doesn't cover.
-// Each path is written out in full so that the build bundles only these two files.
-const LATIN = path.join(process.cwd(), "node_modules/@fontsource/carlito/files/carlito-latin-700-normal.woff");
-const DEVANAGARI = path.join(
-  process.cwd(),
-  "node_modules/@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-700-normal.woff"
-);
+// Free fonts with the same letter widths as Calibri, Arial, Times New Roman and Cambria, which can't
+// be embedded. Each path is written out in full so that the build bundles only these files.
+const FONTS: Record<SheetFont, [regular: string, bold: string, italic: string, boldItalic: string]> = {
+  Calibri: [
+    path.join(process.cwd(), "node_modules/@fontsource/carlito/files/carlito-latin-400-normal.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/carlito/files/carlito-latin-700-normal.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/carlito/files/carlito-latin-400-italic.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/carlito/files/carlito-latin-700-italic.woff"),
+  ],
+  Arial: [
+    path.join(process.cwd(), "node_modules/@fontsource/arimo/files/arimo-latin-400-normal.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/arimo/files/arimo-latin-700-normal.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/arimo/files/arimo-latin-400-italic.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/arimo/files/arimo-latin-700-italic.woff"),
+  ],
+  "Times New Roman": [
+    path.join(process.cwd(), "node_modules/@fontsource/tinos/files/tinos-latin-400-normal.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/tinos/files/tinos-latin-700-normal.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/tinos/files/tinos-latin-400-italic.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/tinos/files/tinos-latin-700-italic.woff"),
+  ],
+  Cambria: [
+    path.join(process.cwd(), "node_modules/@fontsource/caladea/files/caladea-latin-400-normal.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/caladea/files/caladea-latin-700-normal.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/caladea/files/caladea-latin-400-italic.woff"),
+    path.join(process.cwd(), "node_modules/@fontsource/caladea/files/caladea-latin-700-italic.woff"),
+  ],
+};
 
-const PAGE = { width: 595.28, height: 841.89, top: 36, bottom: 36 };
-const LINE_HEIGHT = 1.2207;
+// Notes can be written in Hindi, which none of those cover.
+const DEVANAGARI = [
+  path.join(process.cwd(), "node_modules/@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff"),
+  path.join(process.cwd(), "node_modules/@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-700-normal.woff"),
+];
+
 const BASELINE = 0.952;
-const RULE = 0.75;
-const VENUE_X = 1.5;
+const TOTAL = SHEET.columns.reduce((sum, column) => sum + column, 0);
 
 type Doc = InstanceType<typeof PDFDocument>;
 
-interface Piece extends SheetRun {
-  font: string;
-  width: number;
+/** The text in stretches that one font file covers. */
+function byScript(text: string, { font, bold, italic }: Face): { text: string; font: string }[] {
+  return (text.match(/[ऀ-ॿ‌‍]+|[^ऀ-ॿ‌‍]+/g) ?? []).map((part) => ({
+    text: part,
+    font: /[ऀ-ॿ]/.test(part) ? DEVANAGARI[bold ? 1 : 0] : FONTS[font][(italic ? 2 : 0) + (bold ? 1 : 0)],
+  }));
 }
 
-function pieces(doc: Doc, text: string, color: string, size: number): Piece[] {
-  return (text.match(/[ऀ-ॿ‌‍]+|[^ऀ-ॿ‌‍]+/g) ?? []).map((part) => {
-    const font = /[ऀ-ॿ]/.test(part) ? DEVANAGARI : LATIN;
-    return { text: part, color, font, width: doc.font(font).fontSize(size).widthOfString(part) };
+function newDocument(): Doc {
+  const doc = new PDFDocument({
+    size: [PAGE.width, PAGE.height],
+    margin: 0,
+    font: FONTS.Calibri[1],
+    info: { Title: "Engagement", Creator: "Engage" },
   });
-}
-
-const widthOf = (line: Piece[]) => line.reduce((sum, piece) => sum + piece.width, 0);
-
-/** Wraps at spaces, and inside a word only when the word is wider than the column. */
-function wrap(doc: Doc, runs: SheetRun[], size: number, width: number): Piece[][] {
-  const lines: Piece[][] = [[]];
-  const add = (text: string, color: string) => {
-    const next = pieces(doc, text, color, size);
-    const line = lines[lines.length - 1];
-    if (widthOf(line) + widthOf(pieces(doc, text.trimEnd(), color, size)) <= width) {
-      line.push(...next);
-    } else if (line.length > 0) {
-      lines.push([]);
-      add(text.trimStart(), color);
-    } else if ([...text].length > 1) {
-      for (const character of text) add(character, color);
-    } else {
-      line.push(...next);
-    }
+  // For letters drawn joined, such as "ti", pdfkit writes both codes with a space between. Chrome and
+  // Edge stop reading at the space, so "Meeting" would be found and copied as "Meetng".
+  const ref = doc.ref.bind(doc);
+  doc.ref = (data) => {
+    const object = ref(data);
+    const end = object.end.bind(object);
+    object.end = (chunk) =>
+      end(
+        typeof chunk === "string" && chunk.includes("begincmap")
+          ? chunk.replace(/<[0-9a-f ]+>/g, (code) => code.replaceAll(" ", ""))
+          : chunk
+      );
+    return object;
   };
-  for (const run of runs) for (const word of run.text.match(/\s*\S+\s*/g) ?? []) add(word, run.color);
-  return lines;
+  return doc;
 }
 
-function drawLines(doc: Doc, lines: Piece[][], size: number, x: number, y: number, width: number, center = false) {
-  lines.forEach((line, index) => {
-    const trimmed = line.map((piece, i) =>
-      i === line.length - 1 ? pieces(doc, piece.text.trimEnd(), piece.color, size) : [piece]
-    ).flat();
-    let left = center ? x + (width - widthOf(trimmed)) / 2 : x;
-    const baseline = y + (index * LINE_HEIGHT + BASELINE) * size;
-    for (const piece of trimmed) {
-      doc.font(piece.font).fontSize(size).fillColor(piece.color);
-      doc.text(piece.text, left, baseline, { lineBreak: false, baseline: "alphabetic" });
+function pdfMeasure(doc: Doc): Measure {
+  // Fitting to one page measures the same words many times over.
+  const known = new Map<string, number>();
+  return (text, face) =>
+    byScript(text, face).reduce((sum, part) => {
+      const key = `${part.font}|${part.text}`;
+      let width = known.get(key);
+      if (width === undefined) {
+        width = doc.font(part.font).fontSize(100).widthOfString(part.text) / 100;
+        known.set(key, width);
+      }
+      return sum + width;
+    }, 0);
+}
+
+/** The same one-page fit as on screen, measured with the real font files. */
+export const fitSheetForFile = (content: SheetContent): EngagementSheet => fitSheet(content, pdfMeasure(newDocument()));
+
+function drawLines(doc: Doc, measure: Measure, lines: LaidLine[], x: number, top: number, width: number) {
+  let y = top;
+  for (const line of lines) {
+    const height = line.size * LINE_HEIGHT;
+    const baseline = y + line.size * BASELINE;
+    let left = x + (width - line.width) * { left: 0, center: 0.5, right: 1 }[line.align];
+    const end = left + line.width;
+    for (const piece of line.pieces) {
+      const visible = Math.max(0, Math.min(piece.width, end - left));
+      if (piece.highlight && visible > 0) doc.rect(left, y, visible, height).fill(piece.highlight);
+      let at = left;
+      for (const part of byScript(piece.text, piece)) {
+        doc.font(part.font).fontSize(piece.size).fillColor(piece.color);
+        doc.text(part.text, at, baseline, { lineBreak: false, baseline: "alphabetic" });
+        at += measure(part.text, piece) * piece.size;
+      }
+      if (piece.underline && visible > 0) {
+        doc.rect(left, baseline + piece.size * 0.1, visible, piece.size * 0.07).fill(piece.color);
+      }
       left += piece.width;
     }
-  });
+    y += height;
+  }
 }
 
-interface MeasuredDay {
-  day: SheetDay;
-  rows: { when: Piece[][]; subject: Piece[][]; venue: Piece[][]; height: number }[];
-  height: number;
-}
-
-function measure(doc: Doc, day: SheetDay): MeasuredDay {
-  const inner = (column: number) => SHEET.columns[column] - SHEET.cellLeft - SHEET.cellRight;
-  const rows = day.lines.map((line) => {
-    const whenRuns: SheetRun[] = [];
-    if (line.date) whenRuns.push({ text: line.time ? `${line.date} ` : line.date, color: SHEET_COLOR.date });
-    if (line.time) whenRuns.push({ text: line.time, color: SHEET_COLOR.time });
-    const when = wrap(doc, whenRuns, whenSize(line), inner(0));
-    const subject = wrap(doc, line.entry ? subjectRuns(line.entry) : [], SHEET.entrySize, inner(1));
-    const venue = wrap(
-      doc,
-      line.venue ? [{ text: line.venue.text, color: SHEET_COLOR.venue }] : [],
-      SHEET.smallSize,
-      SHEET.columns[2] - VENUE_X * 2
-    );
-    return { when, subject, venue, height: Math.max(when.length, subject.length) * SHEET.entrySize * LINE_HEIGHT };
-  });
-  day.lines.forEach((line, index) => {
-    if (!line.venue) return;
-    const covered = rows.slice(index, index + line.venue.span);
-    const missing =
-      rows[index].venue.length * SHEET.smallSize * LINE_HEIGHT - covered.reduce((sum, row) => sum + row.height, 0);
-    if (missing > 0) covered[covered.length - 1].height += missing;
-  });
-  return { day, rows, height: SHEET.cellTop + SHEET.cellBottom + rows.reduce((sum, row) => sum + row.height, 0) };
-}
-
-/** Days stay in one piece; one too long for a whole page is split and its date repeated. */
-function fitToPage(doc: Doc, day: SheetDay, room: number): MeasuredDay[] {
-  const measured = measure(doc, day);
-  const entries = day.lines.flatMap((line) => line.entry ?? []);
-  if (measured.height <= room || entries.length === 1) return [measured];
-  const middle = Math.ceil(entries.length / 2);
-  return [entries.slice(0, middle), entries.slice(middle)].flatMap((part) =>
-    fitToPage(doc, buildDay(day.date, part), room)
+/** Only a sheet that can't be made small enough for one page gets here: a long day is split, its date repeated. */
+function splitToPage(measure: Measure, sheet: EngagementSheet, day: SheetDay, room: number): LaidDay[] {
+  const laid = layoutDay(day, measure);
+  if (laid.height <= room || day.entries.length === 1) return [laid];
+  const middle = Math.ceil(day.entries.length / 2);
+  return [day.entries.slice(0, middle), day.entries.slice(middle)].flatMap((part) =>
+    splitToPage(measure, sheet, buildDay(day.date, part, sheet.content.format, day.scale), room)
   );
 }
 
 export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayBuffer>> {
-  const doc = new PDFDocument({
-    size: [PAGE.width, PAGE.height],
-    margin: 0,
-    font: LATIN,
-    info: { Title: "Engagement", Creator: "Engage" },
-  });
+  const doc = newDocument();
+  const measure = pdfMeasure(doc);
   const chunks: Buffer[] = [];
   const finished = new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
     doc.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -137,39 +159,41 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
     doc.on("error", reject);
   });
 
-  const total = SHEET.columns.reduce((sum, column) => sum + column, 0);
-  const left = (PAGE.width - total) / 2;
-  const edges = [left, left + SHEET.columns[0], left + SHEET.columns[0] + SHEET.columns[1], left + total];
+  const left = (PAGE.width - TOTAL) / 2;
+  const edges = [left, left + SHEET.columns[0], left + SHEET.columns[0] + SHEET.columns[1], left + TOTAL];
+  const pageEnd = PAGE.height - PAGE.bottom;
+  const draw = (lines: LaidLine[], x: number, y: number, width: number) => drawLines(doc, measure, lines, x, y, width);
   const rule = (x1: number, y1: number, x2: number, y2: number, color: string) =>
     doc.moveTo(x1, y1).lineTo(x2, y2).lineWidth(RULE).strokeColor(color).stroke();
 
+  const head = layoutHead(sheet, measure);
   const drawHeader = (y: number): number => {
-    const bottom = y + SHEET.headerHeight;
-    doc.rect(left, y, total, SHEET.headerHeight).fill(SHEET_COLOR.header);
-    SHEET.headings.forEach((heading, column) => {
-      const lines = [pieces(doc, heading, "#ffffff", SHEET.headingSize)];
-      const top = y + (SHEET.headerHeight - SHEET.headingSize * LINE_HEIGHT) / 2;
-      drawLines(doc, lines, SHEET.headingSize, edges[column], top, SHEET.columns[column], true);
-    });
+    const bottom = y + head.headerHeight;
+    doc.rect(left, y, TOTAL, head.headerHeight).fill(SHEET_COLOR.header);
+    head.headings.forEach((lines, column) =>
+      draw(lines, edges[column], y + (head.headerHeight - textHeight(lines)) / 2, SHEET.columns[column])
+    );
     rule(left, y, edges[3], y, SHEET_COLOR.columnLine);
     for (const x of edges) rule(x, y, x, bottom, SHEET_COLOR.columnLine);
     return bottom;
   };
 
-  const drawDay = ({ day, rows, height }: MeasuredDay, top: number) => {
+  const drawDay = ({ day, rows, top: space, height }: LaidDay, top: number) => {
     const bottom = top + height;
-    doc.rect(left, top, total, height).fill(day.fill);
-    let y = top + SHEET.cellTop;
+    const inner = (column: number) => SHEET.columns[column] - SHEET.cellLeft - SHEET.cellRight;
+    doc.rect(left, top, TOTAL, height).fill(day.fill);
+    let y = top + space;
     rows.forEach((row, index) => {
-      drawLines(doc, row.when, whenSize(day.lines[index]), edges[0] + SHEET.cellLeft, y, SHEET.columns[0]);
-      drawLines(doc, row.subject, SHEET.entrySize, edges[1] + SHEET.cellLeft, y, SHEET.columns[1]);
+      draw(row.when, edges[0] + SHEET.cellLeft, y, inner(0));
+      draw(row.subject, edges[1] + SHEET.cellLeft, y, inner(1));
       const span = day.lines[index].venue?.span ?? 0;
-      if (span > 0) {
-        const block = rows.slice(index, index + span).reduce((sum, item) => sum + item.height, 0);
-        const textHeight = row.venue.length * SHEET.smallSize * LINE_HEIGHT;
-        const venueTop = y + (block - textHeight) / 2;
-        drawLines(doc, row.venue, SHEET.smallSize, edges[2], venueTop, SHEET.columns[2], true);
-      }
+      const block = rows.slice(index, index + span).reduce((sum, item) => sum + item.height, 0);
+      draw(
+        row.venue,
+        edges[2] + SHEET.venueSide,
+        y + (block - textHeight(row.venue)) / 2,
+        SHEET.columns[2] - SHEET.venueSide * 2
+      );
       y += row.height;
     });
     for (const at of [top, bottom]) {
@@ -180,36 +204,35 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
     for (const x of edges.slice(2)) rule(x, top, x, bottom, SHEET_COLOR.venueLine);
   };
 
-  const pageEnd = PAGE.height - PAGE.bottom;
-  const title = [pieces(doc, "ENGAGEMENT", SHEET_COLOR.header, SHEET.headingSize)];
-  drawLines(doc, title, SHEET.headingSize, left, PAGE.top, total, true);
-  let y = PAGE.top + SHEET.headingSize * LINE_HEIGHT + 8;
+  draw(head.title, left, PAGE.top, TOTAL);
+  let y = drawHeader(PAGE.top + textHeight(head.title) + head.gap);
 
-  if (sheet.days.length > 0) {
-    y = drawHeader(y);
-    const fullPage = pageEnd - PAGE.top - SHEET.headerHeight;
-    for (const day of sheet.days.flatMap((item) => fitToPage(doc, item, fullPage))) {
-      if (y + day.height > pageEnd) {
-        doc.addPage();
-        y = drawHeader(PAGE.top);
-      }
-      drawDay(day, y);
-      y += day.height;
+  const fullPage = pageEnd - PAGE.top - head.headerHeight;
+  for (const day of sheet.days.flatMap((item) => splitToPage(measure, sheet, item, fullPage))) {
+    if (y + day.height > pageEnd) {
+      doc.addPage();
+      y = drawHeader(PAGE.top);
     }
+    drawDay(day, y);
+    y += day.height;
   }
 
-  if (sheet.unscheduled.length > 0) {
-    y += 12;
-    for (const value of [UNSCHEDULED_HEADING, ...sheet.unscheduled.map(unscheduledText)]) {
-      const lines = wrap(doc, [{ text: value, color: SHEET_COLOR.remark }], SHEET.smallSize, total - SHEET.cellLeft * 2);
-      const height = lines.length * SHEET.smallSize * LINE_HEIGHT + 2;
-      if (y + height > pageEnd) {
-        doc.addPage();
-        y = PAGE.top;
-      }
-      doc.rect(left, y, total, height).fill(SHEET_COLOR.shaded);
-      drawLines(doc, lines, SHEET.smallSize, left + SHEET.cellLeft, y + 1, total);
-      y += height;
+  const box = layoutBox(sheet, measure);
+  if (box) {
+    if (y + box.height > pageEnd && y > PAGE.top + head.height) {
+      doc.addPage();
+      y = PAGE.top;
+    }
+    doc.rect(left, y, TOTAL, box.height).fill(SHEET_COLOR.box);
+    doc.rect(left, y, TOTAL, box.height).lineWidth(RULE).strokeColor(SHEET_COLOR.rowLine).stroke();
+    const x = left + SHEET.cellLeft;
+    let at = y + box.top;
+    draw(box.heading, x, at, TOTAL - SHEET.cellLeft - SHEET.cellRight);
+    at += textHeight(box.heading);
+    for (const row of box.rows) {
+      draw(row.subject, x, at, edges[2] - x - SHEET.cellRight);
+      draw(row.venue, edges[2] + SHEET.venueSide, at, SHEET.columns[2] - SHEET.venueSide * 2);
+      at += row.height;
     }
   }
 

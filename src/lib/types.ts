@@ -1,3 +1,5 @@
+import type { RichText } from "./rich-text";
+
 export type Level = "low" | "medium" | "high" | "critical";
 export type Priority = Level;
 export type Urgency = Level;
@@ -96,12 +98,39 @@ export interface Engagement {
   tone: EngagementTone;
   noteId: string | null;
   sourceQuote: string | null;
+  /** How the fields above are laid out on the sheet. Ignored for a field whose words have since changed. */
+  format?: EngagementFormat;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface EngagementFormat {
+  time?: RichText | null;
+  subject?: RichText | null;
+  venue?: RichText | null;
+}
+
 export type NewEngagement = Omit<Engagement, "id" | "createdAt" | "updatedAt">;
+
+/** Edits to the parts of the sheet that belong to no entry: its title, headings and dates. */
+export interface SheetFormat {
+  /** Keyed by "title", "heading:0" to "heading:2", "unscheduled" or "day:YYYY-MM-DD". */
+  cells: Record<string, RichText>;
+  /** Row colours by date. */
+  fills: Record<string, string>;
+}
+
+export interface SheetPatch {
+  cells?: Record<string, RichText | null>;
+  fills?: Record<string, string | null>;
+}
+
+/** One edit to the sheet, however many cells it touches. */
+export interface SheetChange {
+  entries: { id: string; patch: Partial<NewEngagement> }[];
+  sheet?: SheetPatch;
+}
 
 export interface PushSubscriptionRecord {
   id: string;

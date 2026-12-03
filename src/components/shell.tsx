@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarClock, CheckCheck, Mic, NotebookText, Settings, X } from "lucide-react";
+import { CalendarClock, CheckCheck, ImageUpscale, Mic, NotebookText, Settings, X } from "lucide-react";
 import { registerServiceWorker } from "@/lib/install";
 import { useApp } from "./app-provider";
 import { CaptureSheet } from "./capture-sheet";
@@ -13,6 +13,7 @@ import { btn } from "./ui";
 const LINKS = [
   { href: "/engagement", label: "Engagement", icon: CalendarClock },
   { href: "/notes", label: "Notes", icon: NotebookText },
+  { href: "/enhance", label: "Enhance", icon: ImageUpscale },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -114,7 +115,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label="Main"
-        className="no-print fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {LINKS.map(({ href, label, icon: Icon }) => (
           <Link

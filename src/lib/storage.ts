@@ -1,6 +1,18 @@
 import { Redis } from "@upstash/redis";
+import { mergeEngagement, mergeSheet } from "./engagement-logic";
 import { blankTask } from "./task-logic";
-import type { Engagement, NewEngagement, NewTask, Note, PushSubscriptionRecord, Task, Urgency } from "./types";
+import type {
+  Engagement,
+  NewEngagement,
+  NewTask,
+  Note,
+  PushSubscriptionRecord,
+  SheetChange,
+  SheetFormat,
+  SheetPatch,
+  Task,
+  Urgency,
+} from "./types";
 
 // Only the live site may use the live keys. Local runs and Vercel previews get their own,
 // because they are often configured with the same Redis database.
@@ -20,8 +32,14 @@ const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_U
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const redis = redisUrl && redisToken ? new Redis({ url: redisUrl, token: redisToken }) : null;
 
-type Kind = "task" | "note" | "push" | "engagement";
-type Records = { task: Task; note: Note; push: PushSubscriptionRecord; engagement: Engagement };
+type Kind = "task" | "note" | "push" | "engagement" | "sheet";
+type Records = {
+  task: Task;
+  note: Note;
+  push: PushSubscriptionRecord;
+  engagement: Engagement;
+  sheet: SheetFormat & { id: string };
+};
 type MemStore = { [K in Kind]: Map<string, Records[K]> };
 
 const globalForMem = globalThis as unknown as { __taskManagerStore?: MemStore };
@@ -30,6 +48,7 @@ const mem: MemStore = (globalForMem.__taskManagerStore ??= {
   note: new Map(),
   push: new Map(),
   engagement: new Map(),
+  sheet: new Map(),
 });
 
 if (!redis) {
@@ -158,13 +177,32 @@ export async function createEngagements(inputs: NewEngagement[]): Promise<Engage
 export async function updateEngagement(id: string, patch: Partial<NewEngagement>): Promise<Engagement | null> {
   const existing = await getEngagement(id);
   if (!existing) return null;
-  const updated: Engagement = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+  const updated: Engagement = { ...mergeEngagement(existing, patch), updatedAt: new Date().toISOString() };
   await writeMany("engagement", [updated]);
   return updated;
 }
 
 export async function purgeEngagement(id: string): Promise<boolean> {
   return remove("engagement", id);
+}
+
+const SHEET_ID = "engagement";
+
+export async function getSheetFormat(): Promise<SheetFormat> {
+  const saved = await readOne("sheet", SHEET_ID);
+  return { cells: saved?.cells ?? {}, fills: saved?.fills ?? {} };
+}
+
+async function updateSheetFormat(patch: SheetPatch): Promise<void> {
+  await writeMany("sheet", [{ ...mergeSheet(await getSheetFormat(), patch), id: SHEET_ID }]);
+}
+
+/** Entries that no longer exist are skipped, so an edit made on another device can't block this one. */
+export async function saveSheetChange(change: SheetChange): Promise<void> {
+  await Promise.all([
+    ...change.entries.map(({ id, patch }) => updateEngagement(id, patch)),
+    change.sheet && updateSheetFormat(change.sheet),
+  ]);
 }
 
 // ---- Notes ----

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isRealDate } from "./dates";
+import { ALIGNMENTS, MAX_FONT_SIZE, MAX_LINES, MIN_FONT_SIZE, SHEET_FONTS } from "./rich-text";
 
 const levelSchema = z.enum(["low", "medium", "high", "critical"]);
 const statusSchema = z.enum(["todo", "in_progress", "done"]);
@@ -9,9 +10,37 @@ const ownersSchema = z.array(z.string().trim().min(1).max(40)).max(5);
 const titleSchema = z.string().trim().min(1, "title is required").max(200);
 const descriptionSchema = z.string().max(2000);
 const engagementToneSchema = z.enum(["normal", "flag", "travel", "social"]);
-const timeSchema = z.string().trim().max(60).nullable();
-const subjectSchema = z.string().trim().min(1, "subject is required").max(200);
-const venueSchema = z.string().trim().max(200);
+// A little over what the editor lets someone type, because its lines are joined with spaces.
+const timeSchema = z.string().trim().max(100).nullable();
+const subjectSchema = z.string().trim().min(1, "subject is required").max(550);
+const venueSchema = z.string().trim().max(250);
+
+const colorSchema = z.string().regex(/^#[0-9a-f]{6}$/, "must be a colour such as #1c4587");
+const richTextSchema = z
+  .array(
+    z.object({
+      align: z.enum(ALIGNMENTS).optional(),
+      runs: z
+        .array(
+          z.object({
+            text: z.string().min(1).max(1000),
+            color: colorSchema.optional(),
+            highlight: colorSchema.optional(),
+            bold: z.boolean().optional(),
+            italic: z.boolean().optional(),
+            underline: z.boolean().optional(),
+            font: z.enum(SHEET_FONTS).optional(),
+            size: z.number().min(MIN_FONT_SIZE).max(MAX_FONT_SIZE).multipleOf(0.5).optional(),
+          })
+        )
+        .max(500),
+    })
+  )
+  .min(1)
+  .max(MAX_LINES);
+const formatSchema = z
+  .object({ time: richTextSchema.nullable(), subject: richTextSchema.nullable(), venue: richTextSchema.nullable() })
+  .partial();
 
 export const createTaskSchema = z.object({
   title: titleSchema,
@@ -53,10 +82,41 @@ export const patchEngagementSchema = z
     subject: subjectSchema,
     venue: venueSchema,
     tone: engagementToneSchema,
+    format: formatSchema,
     deletedAt: z.null(),
   })
   .partial()
   .refine((patch) => Object.keys(patch).length > 0, { message: "no valid fields to update" });
+
+const sheetKeySchema = z.string().regex(/^(title|heading:[0-2]|unscheduled|day:\d{4}-\d{2}-\d{2})$/);
+
+export const sheetChangeSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(100),
+        patch: z
+          .object({
+            date: dueDateSchema,
+            time: timeSchema,
+            subject: subjectSchema,
+            venue: venueSchema,
+            tone: engagementToneSchema,
+            format: formatSchema,
+            deletedAt: z.iso.datetime().nullable(),
+          })
+          .partial(),
+      })
+    )
+    .max(500),
+  sheet: z
+    .object({
+      cells: z.record(sheetKeySchema, richTextSchema.nullable()),
+      fills: z.record(z.string().refine(isRealDate), colorSchema.nullable()),
+    })
+    .partial()
+    .optional(),
+});
 
 export const createNoteSchema = z.object({
   transcript: z.string().trim().min(1, "the note is empty").max(60_000, "the note is over 60,000 characters"),
