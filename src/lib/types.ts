@@ -5,7 +5,7 @@ export type TaskStatus = "todo" | "in_progress" | "done";
 export type Repeat = "daily" | "weekly" | "monthly";
 export type NoteSource = "live" | "upload" | "typed";
 export type NoteStatus = "plain" | "review" | "sorted" | "failed";
-export type EngagementTone = "normal" | "flag" | "travel";
+export type EngagementTone = "normal" | "flag" | "travel" | "social";
 
 export const LEVELS: Level[] = ["critical", "high", "medium", "low"];
 export const STATUSES: TaskStatus[] = ["todo", "in_progress", "done"];
@@ -26,12 +26,13 @@ export const LEVEL_LABEL: Record<Level, string> = {
 
 export const LEVEL_RANK: Record<Level, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
-export const ENGAGEMENT_TONES: EngagementTone[] = ["normal", "flag", "travel"];
+export const ENGAGEMENT_TONES: EngagementTone[] = ["normal", "flag", "travel", "social"];
 
 export const ENGAGEMENT_TONE_LABEL: Record<EngagementTone, string> = {
   normal: "Standard",
   flag: "Important",
   travel: "Travel",
+  social: "Personal or social",
 };
 
 export interface Task {

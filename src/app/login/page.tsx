@@ -43,7 +43,7 @@ function LoginForm() {
         <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-on-accent">
           <CheckCheck className="h-6 w-6" aria-hidden />
         </span>
-        <h1 className="mt-4 text-xl font-semibold">Task Manager</h1>
+        <h1 className="mt-4 text-xl font-semibold">Engage</h1>
         <label htmlFor="password" className="mb-1 mt-5 block text-sm font-medium">
           Password
         </label>

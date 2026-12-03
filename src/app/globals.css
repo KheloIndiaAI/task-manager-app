@@ -185,8 +185,14 @@ dialog.sheet[open] {
   body {
     background: #fff;
   }
+  /* Leaves 514pt, the width the sheet's 11pt text and columns are measured for. */
+  @page {
+    size: A4;
+    margin: 12mm 14.3mm;
+  }
+  main,
   #engagement-sheet {
-    box-shadow: none !important;
+    padding: 0 !important;
   }
   #engagement-sheet * {
     print-color-adjust: exact;

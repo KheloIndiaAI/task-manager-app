@@ -1,21 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { History, Mic, Pencil, Printer, Trash2 } from "lucide-react";
-import { formatDay, nowMinutes, todayISO } from "@/lib/dates";
+import { Carlito } from "next/font/google";
+import { FileText, History, Mic, Printer, Trash2 } from "lucide-react";
+import { nowMinutes, todayISO } from "@/lib/dates";
 import { compareEngagements, isPast } from "@/lib/engagement-logic";
+import {
+  buildDays,
+  buildSheet,
+  SHEET,
+  SHEET_COLOR,
+  subjectRuns,
+  UNSCHEDULED_HEADING,
+  unscheduledText,
+  whenSize,
+  type SheetDay,
+} from "@/lib/engagement-sheet";
 import { ENGAGEMENT_TONE_LABEL, ENGAGEMENT_TONES, type Engagement, type EngagementTone, type NewEngagement } from "@/lib/types";
 import { useApp } from "./app-provider";
 import { btn, Empty, field, Sheet } from "./ui";
 
-// This sheet is meant to read as a printed schedule document, so its colors are
-// fixed rather than tied to the app's own light/dark theme tokens.
-const SUBJECT_COLOR: Record<EngagementTone, string> = {
-  normal: "text-[#1a56db]",
-  flag: "font-semibold text-[#c0202a]",
-  travel: "font-semibold text-[#c0202a]",
-};
-const TRAVEL_ROW_BG = "#fdf0dc";
+const carlito = Carlito({ weight: "700", subsets: ["latin"], preload: false });
 
 /** Re-renders once a minute, in the app's time zone, so past entries drop off on their own. */
 function useClock() {
@@ -26,22 +31,6 @@ function useClock() {
   }, []);
   void tick;
   return { today: todayISO(), minutesNow: nowMinutes() };
-}
-
-function formatSheetDate(iso: string): string {
-  const [y, m, d] = iso.split("-");
-  return `${d}.${m}.${y} (${formatDay(iso, { weekday: "short" })})`;
-}
-
-function groupByDate(list: Engagement[]): { date: string; entries: Engagement[] }[] {
-  const groups: { date: string; entries: Engagement[] }[] = [];
-  for (const entry of list) {
-    if (!entry.date) continue;
-    const last = groups[groups.length - 1];
-    if (last && last.date === entry.date) last.entries.push(entry);
-    else groups.push({ date: entry.date, entries: [entry] });
-  }
-  return groups;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -164,45 +153,94 @@ function EditSheet({ entry, onClose }: { entry: Engagement; onClose: () => void 
   );
 }
 
-function SheetTable({ entries, onOpen }: { entries: Engagement[]; onOpen: (entry: Engagement) => void }) {
-  const groups = groupByDate(entries);
+const columnLine = `1px solid ${SHEET_COLOR.columnLine}`;
+const rowLine = `1px solid ${SHEET_COLOR.rowLine}`;
+const venueLine = `1px solid ${SHEET_COLOR.venueLine}`;
+
+function SheetTable({ days, onOpen }: { days: SheetDay[]; onOpen: (entry: Engagement) => void }) {
   return (
-    <table className="w-full border-collapse text-sm">
+    <table className="w-full table-fixed border-collapse">
+      <colgroup>
+        <col className="w-[88px] sm:w-[21%]" />
+        <col />
+        <col className="w-[78px] sm:w-[19.5%]" />
+      </colgroup>
       <thead>
-        <tr className="bg-[#1e3a6e] text-left text-xs font-semibold uppercase tracking-wide text-white">
-          <th className="w-[30%] py-2 px-3 sm:w-[18%]">Date / Time</th>
-          <th className="py-2 px-3">Subject</th>
-          <th className="w-[26%] py-2 px-3">Venue</th>
-          <th className="no-print w-10 py-2" />
+        <tr style={{ background: SHEET_COLOR.header }}>
+          {SHEET.headings.map((heading) => (
+            <th
+              key={heading}
+              scope="col"
+              className="h-[1.9em] text-center align-middle text-white"
+              style={{ border: columnLine, borderBottom: rowLine }}
+            >
+              <span className="text-[0.727em]">{heading}</span>
+            </th>
+          ))}
         </tr>
       </thead>
-      <tbody>
-        {groups.map((group) =>
-          group.entries.map((entry, i) => {
-            const travel = group.entries.some((item) => item.tone === "travel");
-            const last = i === group.entries.length - 1;
+      {days.map((day) => (
+        <tbody key={day.date} className="break-inside-avoid" style={{ background: day.fill }}>
+          {day.lines.map(({ date, time, entry, venue }, index) => {
+            const edge = `${index === 0 ? "pt-[0.45em]" : ""} ${index === day.lines.length - 1 ? "pb-[0.32em]" : ""}`;
+            const borderTop = index === 0 ? rowLine : undefined;
+            const borderBottom = index === day.lines.length - 1 ? rowLine : undefined;
             return (
-              <tr
-                key={entry.id}
-                style={{ background: travel ? TRAVEL_ROW_BG : "#ffffff" }}
-                className={`align-top ${last ? "border-b border-[#d8d8d8]" : ""}`}
-              >
-                <td className="px-3 py-2 align-top">
-                  {i === 0 && <div className="font-bold text-[#1e3a6e]">{formatSheetDate(group.date)}</div>}
-                  <div className="font-medium text-[#7a1f1f]">{entry.time ?? "—"}</div>
+              <tr key={entry?.id ?? "date"} className="align-top">
+                <td
+                  className={`pl-[0.45em] pr-px ${edge}`}
+                  style={{ borderLeft: columnLine, borderRight: columnLine, borderTop, borderBottom }}
+                >
+                  <span className="block" style={{ fontSize: `${whenSize({ date, time }) / SHEET.entrySize}em` }}>
+                    {date && (
+                      <span className="whitespace-nowrap" style={{ color: SHEET_COLOR.date }}>
+                        {date}
+                      </span>
+                    )}
+                    {date && time && " "}
+                    {time && (
+                      <span className={date ? "whitespace-nowrap" : "break-words"} style={{ color: SHEET_COLOR.time }}>
+                        {time}
+                      </span>
+                    )}
+                  </span>
                 </td>
-                <td className={`px-3 py-2 ${SUBJECT_COLOR[entry.tone]}`}>{entry.subject}</td>
-                <td className="px-3 py-2 text-[#1a1a1a]">{entry.venue || "—"}</td>
-                <td className="no-print px-1 py-2 text-right">
-                  <button type="button" className={btn.icon} aria-label={`Edit ${entry.subject}`} onClick={() => onOpen(entry)}>
-                    <Pencil className="h-4 w-4" aria-hidden />
-                  </button>
+                <td className={`pl-[0.45em] pr-px ${edge}`} style={{ borderTop, borderBottom }}>
+                  {entry && (
+                    <button
+                      type="button"
+                      aria-label={`Edit ${entry.subject}`}
+                      onClick={() => onOpen(entry)}
+                      className="block w-full cursor-pointer break-words text-left hover:underline max-sm:pb-3 print:pb-0"
+                    >
+                      {subjectRuns(entry).map((run, at) => (
+                        <span key={at} style={{ color: run.color }}>
+                          {run.text}
+                        </span>
+                      ))}
+                    </button>
+                  )}
                 </td>
+                {venue && (
+                  <td
+                    rowSpan={venue.span}
+                    className={`break-words px-[0.2em] text-center align-middle ${edge}`}
+                    style={{
+                      color: SHEET_COLOR.venue,
+                      borderLeft: venueLine,
+                      borderRight: venueLine,
+                      borderTop: index === 0 ? venueLine : undefined,
+                      borderBottom: index + venue.span === day.lines.length ? venueLine : undefined,
+                    }}
+                  >
+                    <span className="block text-[0.909em] leading-[1.22]">{venue.text}</span>
+                  </td>
+                )}
               </tr>
             );
-          }),
-        )}
-      </tbody>
+          })}
+        </tbody>
+      ))}
     </table>
   );
 }
@@ -213,20 +251,29 @@ export function EngagementView() {
   const [editing, setEditing] = useState<Engagement | null>(null);
   const [showPast, setShowPast] = useState(false);
 
-  const scheduled = engagements.filter((entry) => entry.date).sort(compareEngagements);
-  const unscheduled = engagements.filter((entry) => !entry.date).sort(compareEngagements);
-  const upcoming = scheduled.filter((entry) => !isPast(entry, today, minutesNow));
-  const past = scheduled.filter((entry) => isPast(entry, today, minutesNow)).reverse();
+  const sheet = buildSheet(engagements, today, minutesNow);
+  const past = engagements.filter((entry) => isPast(entry, today, minutesNow)).sort(compareEngagements);
+  const isEmpty = sheet.days.length === 0 && sheet.unscheduled.length === 0;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[735px]">
       <header className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Engagement</h1>
-        <div className="flex gap-2">
-          <button type="button" className={btn.secondary} disabled={engagements.length === 0} onClick={() => window.print()}>
-            <Printer className="h-4 w-4" aria-hidden /> Print
-          </button>
-          <button type="button" className={btn.primary} onClick={() => setCaptureOpen(true)}>
+        <div className="flex flex-wrap gap-2">
+          {!isEmpty && (
+            <>
+              <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=pdf" download>
+                <FileText className="h-4 w-4" aria-hidden /> PDF
+              </a>
+              <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=docx" download>
+                <FileText className="h-4 w-4" aria-hidden /> Word
+              </a>
+              <button type="button" className={`${btn.secondary} max-sm:px-2.5`} onClick={() => window.print()}>
+                <Printer className="h-4 w-4" aria-hidden /> Print
+              </button>
+            </>
+          )}
+          <button type="button" className={`${btn.primary} max-sm:px-2.5`} onClick={() => setCaptureOpen(true)}>
             <Mic className="h-4 w-4" aria-hidden /> Add
           </button>
         </div>
@@ -237,49 +284,51 @@ export function EngagementView() {
           <p>Tap Add to record, upload or type a note — meetings, calls and travel are picked out and added here automatically.</p>
         </Empty>
       ) : (
-        <div id="engagement-sheet" className="overflow-hidden rounded-lg border border-[#c7c7c7] bg-white text-[#1a1a1a]">
-          <div className="border-b border-[#c7c7c7] py-3 text-center">
-            <span className="text-sm font-bold uppercase tracking-[0.2em] text-[#1e3a6e]">Engagement</span>
+        <>
+          <div
+            id="engagement-sheet"
+            className={`${carlito.className} bg-white p-1.5 pb-3 text-[11px] leading-[1.22] text-black sm:p-6 sm:text-[11pt]`}
+          >
+            <p className="py-[0.8em] text-center" style={{ color: SHEET_COLOR.header }}>
+              <span className="text-[0.727em]">ENGAGEMENT</span>
+            </p>
+            {sheet.days.length > 0 && <SheetTable days={sheet.days} onOpen={setEditing} />}
+            {isEmpty && <p className="py-6 text-center">Nothing left upcoming. Past entries are below.</p>}
+            {sheet.unscheduled.length > 0 && (
+              <div className="mt-[1em] px-[0.45em] py-[0.2em]" style={{ background: SHEET_COLOR.shaded }}>
+                <p className="text-[0.909em]">{UNSCHEDULED_HEADING}</p>
+                <ul className="text-[0.909em]">
+                  {sheet.unscheduled.map((entry) => (
+                    <li key={entry.id}>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${entry.subject}`}
+                        onClick={() => setEditing(entry)}
+                        className="block w-full cursor-pointer break-words text-left hover:underline max-sm:py-1.5 print:py-0"
+                      >
+                        {unscheduledText(entry)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
-          {upcoming.length === 0 ? (
-            <p className="py-6 text-center text-sm text-[#5a5a5a]">Nothing left upcoming. Past entries are below.</p>
-          ) : (
-            <SheetTable entries={upcoming} onOpen={setEditing} />
-          )}
+          <p className="no-print mt-2 text-sm text-muted">Select an entry to edit or delete it.</p>
+        </>
+      )}
 
-          {unscheduled.length > 0 && (
-            <div className="no-print border-t border-[#c7c7c7] bg-[#f1f1f1] p-3">
-              <p className="text-sm font-bold text-[#1a1a1a]">Meetings / Engagements to be Scheduled</p>
-              <ul className="mt-1.5 space-y-1">
-                {unscheduled.map((entry) => (
-                  <li key={entry.id}>
-                    <button
-                      type="button"
-                      onClick={() => setEditing(entry)}
-                      className="flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-1 text-left text-sm text-[#1a1a1a] hover:bg-white"
-                    >
-                      <span className="min-w-0 break-words">
-                        {entry.subject}
-                        {entry.venue ? ` — ${entry.venue}` : ""}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {past.length > 0 && (
-            <div className="no-print border-t border-[#c7c7c7] p-3">
-              <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
-                <History className="h-4 w-4" aria-hidden />
-                {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
-              </button>
-              {showPast && (
-                <div className="mt-2 opacity-70">
-                  <SheetTable entries={past} onOpen={setEditing} />
-                </div>
-              )}
+      {past.length > 0 && (
+        <div className="no-print mt-4">
+          <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
+            <History className="h-4 w-4" aria-hidden />
+            {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
+          </button>
+          {showPast && (
+            <div
+              className={`${carlito.className} mt-2 bg-white p-1.5 text-[11px] leading-[1.22] opacity-70 sm:p-6 sm:text-[11pt]`}
+            >
+              <SheetTable days={buildDays(past).reverse()} onOpen={setEditing} />
             </div>
           )}
         </div>

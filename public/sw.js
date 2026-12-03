@@ -1,6 +1,6 @@
 // Only the static offline page is stored. Tasks and notes are never cached, so nothing
 // private stays on the device after logging out. Change the name when offline.html changes.
-const CACHE = "offline-v1";
+const CACHE = "offline-v2";
 const OFFLINE_PAGE = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -27,7 +27,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  let data = { title: "Task Manager", body: "You have a reminder." };
+  let data = { title: "Engage", body: "You have a reminder." };
   if (event.data) {
     try {
       data = event.data.json();
