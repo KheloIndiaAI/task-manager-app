@@ -1,24 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { History, Pencil, Plus, Printer, Trash2 } from "lucide-react";
+import { History, Mic, Pencil, Printer, Trash2 } from "lucide-react";
 import { formatDay, nowMinutes, todayISO } from "@/lib/dates";
-import { blankEngagement, compareEngagements, isPast } from "@/lib/engagement-logic";
+import { compareEngagements, isPast } from "@/lib/engagement-logic";
 import { ENGAGEMENT_TONE_LABEL, ENGAGEMENT_TONES, type Engagement, type EngagementTone, type NewEngagement } from "@/lib/types";
 import { useApp } from "./app-provider";
-import { btn, card, Empty, field, Sheet } from "./ui";
+import { btn, Empty, field, Sheet } from "./ui";
 
-const TONE_TEXT: Record<EngagementTone, string> = {
-  normal: "text-ink",
-  flag: "font-semibold text-danger",
-  travel: "font-semibold text-info",
+// This sheet is meant to read as a printed schedule document, so its colors are
+// fixed rather than tied to the app's own light/dark theme tokens.
+const SUBJECT_COLOR: Record<EngagementTone, string> = {
+  normal: "text-[#1a56db]",
+  flag: "font-semibold text-[#c0202a]",
+  travel: "font-semibold text-[#c0202a]",
 };
-
-const TONE_ROW: Record<EngagementTone, string> = {
-  normal: "",
-  flag: "bg-danger-soft/40",
-  travel: "bg-info-soft/40",
-};
+const TRAVEL_ROW_BG = "#fdf0dc";
 
 /** Re-renders once a minute, in the app's time zone, so past entries drop off on their own. */
 function useClock() {
@@ -29,6 +26,22 @@ function useClock() {
   }, []);
   void tick;
   return { today: todayISO(), minutesNow: nowMinutes() };
+}
+
+function formatSheetDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}.${y} (${formatDay(iso, { weekday: "short" })})`;
+}
+
+function groupByDate(list: Engagement[]): { date: string; entries: Engagement[] }[] {
+  const groups: { date: string; entries: Engagement[] }[] = [];
+  for (const entry of list) {
+    if (!entry.date) continue;
+    const last = groups[groups.length - 1];
+    if (last && last.date === entry.date) last.entries.push(entry);
+    else groups.push({ date: entry.date, entries: [entry] });
+  }
+  return groups;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -119,26 +132,6 @@ function EngagementForm({
   );
 }
 
-function AddSheet({ onClose }: { onClose: () => void }) {
-  const { addEngagement } = useApp();
-  const [busy, setBusy] = useState(false);
-
-  return (
-    <Sheet title="Add engagement" onClose={onClose}>
-      <EngagementForm
-        initial={blankEngagement("")}
-        busy={busy}
-        onCancel={onClose}
-        onSave={async (value) => {
-          setBusy(true);
-          if (await addEngagement(value)) onClose();
-          setBusy(false);
-        }}
-      />
-    </Sheet>
-  );
-}
-
 function EditSheet({ entry, onClose }: { entry: Engagement; onClose: () => void }) {
   const { patchEngagement, deleteEngagement } = useApp();
   const [busy, setBusy] = useState(false);
@@ -171,33 +164,52 @@ function EditSheet({ entry, onClose }: { entry: Engagement; onClose: () => void 
   );
 }
 
-function EntryRow({ entry, onOpen }: { entry: Engagement; onOpen: () => void }) {
+function SheetTable({ entries, onOpen }: { entries: Engagement[]; onOpen: (entry: Engagement) => void }) {
+  const groups = groupByDate(entries);
   return (
-    <tr className={`border-b border-line align-top last:border-0 ${TONE_ROW[entry.tone]}`}>
-      <td className="whitespace-nowrap py-2.5 pr-3 text-sm font-medium">
-        {entry.date ? formatDay(entry.date, { weekday: "short", day: "numeric", month: "short" }) : "—"}
-        {entry.time && (
-          <>
-            <br />
-            <span className="font-normal text-muted">{entry.time}</span>
-          </>
+    <table className="w-full border-collapse text-sm">
+      <thead>
+        <tr className="bg-[#1e3a6e] text-left text-xs font-semibold uppercase tracking-wide text-white">
+          <th className="w-[30%] py-2 px-3 sm:w-[18%]">Date / Time</th>
+          <th className="py-2 px-3">Subject</th>
+          <th className="w-[26%] py-2 px-3">Venue</th>
+          <th className="no-print w-10 py-2" />
+        </tr>
+      </thead>
+      <tbody>
+        {groups.map((group) =>
+          group.entries.map((entry, i) => {
+            const travel = group.entries.some((item) => item.tone === "travel");
+            const last = i === group.entries.length - 1;
+            return (
+              <tr
+                key={entry.id}
+                style={{ background: travel ? TRAVEL_ROW_BG : "#ffffff" }}
+                className={`align-top ${last ? "border-b border-[#d8d8d8]" : ""}`}
+              >
+                <td className="px-3 py-2 align-top">
+                  {i === 0 && <div className="font-bold text-[#1e3a6e]">{formatSheetDate(group.date)}</div>}
+                  <div className="font-medium text-[#7a1f1f]">{entry.time ?? "—"}</div>
+                </td>
+                <td className={`px-3 py-2 ${SUBJECT_COLOR[entry.tone]}`}>{entry.subject}</td>
+                <td className="px-3 py-2 text-[#1a1a1a]">{entry.venue || "—"}</td>
+                <td className="no-print px-1 py-2 text-right">
+                  <button type="button" className={btn.icon} aria-label={`Edit ${entry.subject}`} onClick={() => onOpen(entry)}>
+                    <Pencil className="h-4 w-4" aria-hidden />
+                  </button>
+                </td>
+              </tr>
+            );
+          }),
         )}
-      </td>
-      <td className={`py-2.5 pr-3 text-sm ${TONE_TEXT[entry.tone]}`}>{entry.subject}</td>
-      <td className="py-2.5 pr-3 text-sm text-muted">{entry.venue || "—"}</td>
-      <td className="no-print py-2.5 text-right">
-        <button type="button" className={btn.icon} aria-label={`Edit ${entry.subject}`} onClick={onOpen}>
-          <Pencil className="h-4 w-4" aria-hidden />
-        </button>
-      </td>
-    </tr>
+      </tbody>
+    </table>
   );
 }
 
 export function EngagementView() {
-  const { engagements } = useApp();
+  const { engagements, setCaptureOpen } = useApp();
   const { today, minutesNow } = useClock();
-  const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<Engagement | null>(null);
   const [showPast, setShowPast] = useState(false);
 
@@ -214,49 +226,37 @@ export function EngagementView() {
           <button type="button" className={btn.secondary} disabled={engagements.length === 0} onClick={() => window.print()}>
             <Printer className="h-4 w-4" aria-hidden /> Print
           </button>
-          <button type="button" className={btn.primary} onClick={() => setShowAdd(true)}>
-            <Plus className="h-4 w-4" aria-hidden /> Add
+          <button type="button" className={btn.primary} onClick={() => setCaptureOpen(true)}>
+            <Mic className="h-4 w-4" aria-hidden /> Add
           </button>
         </div>
       </header>
 
       {engagements.length === 0 ? (
         <Empty title="No engagements yet">
-          <p>Add one above, or paste a note or schedule as text — meetings, calls and travel are picked out and added here automatically.</p>
+          <p>Tap Add to record, upload or type a note — meetings, calls and travel are picked out and added here automatically.</p>
         </Empty>
       ) : (
-        <div id="engagement-sheet" className={card}>
-          <h2 className="text-center text-xs font-semibold uppercase tracking-widest text-muted">Engagement</h2>
+        <div id="engagement-sheet" className="overflow-hidden rounded-lg border border-[#c7c7c7] bg-white text-[#1a1a1a]">
+          <div className="border-b border-[#c7c7c7] py-3 text-center">
+            <span className="text-sm font-bold uppercase tracking-[0.2em] text-[#1e3a6e]">Engagement</span>
+          </div>
           {upcoming.length === 0 ? (
-            <p className="mt-4 py-6 text-center text-sm text-muted">Nothing left upcoming. Past entries are below.</p>
+            <p className="py-6 text-center text-sm text-[#5a5a5a]">Nothing left upcoming. Past entries are below.</p>
           ) : (
-            <table className="mt-3 w-full border-collapse">
-              <thead>
-                <tr className="border-b-2 border-line-strong text-left text-xs font-semibold uppercase tracking-wide text-muted">
-                  <th className="w-32 py-2 pr-3 sm:w-40">Date / Time</th>
-                  <th className="py-2 pr-3">Subject</th>
-                  <th className="py-2 pr-3">Venue</th>
-                  <th className="no-print w-11 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {upcoming.map((entry) => (
-                  <EntryRow key={entry.id} entry={entry} onOpen={() => setEditing(entry)} />
-                ))}
-              </tbody>
-            </table>
+            <SheetTable entries={upcoming} onOpen={setEditing} />
           )}
 
           {unscheduled.length > 0 && (
-            <div className="no-print mt-4 rounded-xl bg-raised p-3">
-              <p className="text-sm font-semibold">To be scheduled</p>
+            <div className="no-print border-t border-[#c7c7c7] bg-[#f1f1f1] p-3">
+              <p className="text-sm font-bold text-[#1a1a1a]">Meetings / Engagements to be Scheduled</p>
               <ul className="mt-1.5 space-y-1">
                 {unscheduled.map((entry) => (
                   <li key={entry.id}>
                     <button
                       type="button"
                       onClick={() => setEditing(entry)}
-                      className="flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-1 text-left text-sm hover:bg-surface"
+                      className="flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-1 text-left text-sm text-[#1a1a1a] hover:bg-white"
                     >
                       <span className="min-w-0 break-words">
                         {entry.subject}
@@ -270,30 +270,21 @@ export function EngagementView() {
           )}
 
           {past.length > 0 && (
-            <div className="no-print mt-4 border-t border-line pt-3">
-              <button
-                type="button"
-                className={`${btn.ghost} min-h-9`}
-                onClick={() => setShowPast((value) => !value)}
-              >
+            <div className="no-print border-t border-[#c7c7c7] p-3">
+              <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
                 <History className="h-4 w-4" aria-hidden />
                 {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
               </button>
               {showPast && (
-                <table className="mt-2 w-full border-collapse opacity-70">
-                  <tbody>
-                    {past.map((entry) => (
-                      <EntryRow key={entry.id} entry={entry} onOpen={() => setEditing(entry)} />
-                    ))}
-                  </tbody>
-                </table>
+                <div className="mt-2 opacity-70">
+                  <SheetTable entries={past} onOpen={setEditing} />
+                </div>
               )}
             </div>
           )}
         </div>
       )}
 
-      {showAdd && <AddSheet onClose={() => setShowAdd(false)} />}
       {editing && <EditSheet key={editing.id} entry={editing} onClose={() => setEditing(null)} />}
     </div>
   );

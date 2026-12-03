@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Task Manager",
-    short_name: "Tasks",
+    name: "Engage",
+    short_name: "Engage",
     description: "Record a note, review the tasks it contains, and work through them.",
     lang: "en",
     start_url: "/",
@@ -21,7 +21,7 @@ export default function manifest(): MetadataRoute.Manifest {
     // Shown on a long press of the app icon.
     shortcuts: [
       { name: "New note", url: "/?capture=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Tasks", url: "/tasks", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Engagement", url: "/engagement", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
   };
 }

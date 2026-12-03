@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarClock, CheckCheck, House, ListChecks, Mic, NotebookText, Settings, X } from "lucide-react";
+import { CalendarClock, CheckCheck, Mic, NotebookText, Settings, X } from "lucide-react";
 import { registerServiceWorker } from "@/lib/install";
 import { useApp } from "./app-provider";
 import { CaptureSheet } from "./capture-sheet";
@@ -11,8 +11,6 @@ import { TaskPanel } from "./task-panel";
 import { btn } from "./ui";
 
 const LINKS = [
-  { href: "/", label: "Home", icon: House },
-  { href: "/tasks", label: "Tasks", icon: ListChecks },
   { href: "/engagement", label: "Engagement", icon: CalendarClock },
   { href: "/notes", label: "Notes", icon: NotebookText },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -26,6 +24,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { notes, toast, dismissToast, openTask, setOpenTaskId, captureOpen, setCaptureOpen } = useApp();
   const toReview = notes.reduce((sum, note) => sum + note.suggestions.length, 0);
+  // The Engagement page's own "Add" button already opens this same capture sheet,
+  // so the global record entry points would just be a redundant second way in.
+  const hideGlobalCapture = pathname === "/engagement";
 
   useEffect(() => {
     registerServiceWorker();
@@ -46,14 +47,14 @@ export function Shell({ children }: { children: ReactNode }) {
       if (input) {
         event.preventDefault();
         input.focus();
-      } else if (key === "r") {
+      } else if (key === "r" && !hideGlobalCapture) {
         event.preventDefault();
         setCaptureOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setCaptureOpen]);
+  }, [setCaptureOpen, hideGlobalCapture]);
 
   const badge = (label: string) =>
     label === "Notes" && toReview > 0 ? (
@@ -70,11 +71,13 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-on-accent">
             <CheckCheck className="h-5 w-5" aria-hidden />
           </span>
-          Task Manager
+          Engage
         </div>
-        <button type="button" className={`${btn.primary} mb-5 min-h-11`} onClick={() => setCaptureOpen(true)}>
-          <Mic className="h-4 w-4" aria-hidden /> New note
-        </button>
+        {!hideGlobalCapture && (
+          <button type="button" className={`${btn.primary} mb-5 min-h-11`} onClick={() => setCaptureOpen(true)}>
+            <Mic className="h-4 w-4" aria-hidden /> New note
+          </button>
+        )}
         <nav aria-label="Main" className="space-y-1">
           {LINKS.map(({ href, label, icon: Icon }) => (
             <Link
@@ -98,18 +101,20 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
 
-      <button
-        type="button"
-        onClick={() => setCaptureOpen(true)}
-        aria-label="New note"
-        className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-on-accent shadow-lg md:hidden"
-      >
-        <Mic className="h-6 w-6" aria-hidden />
-      </button>
+      {!hideGlobalCapture && (
+        <button
+          type="button"
+          onClick={() => setCaptureOpen(true)}
+          aria-label="New note"
+          className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-on-accent shadow-lg md:hidden"
+        >
+          <Mic className="h-6 w-6" aria-hidden />
+        </button>
+      )}
 
       <nav
         aria-label="Main"
-        className="no-print fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {LINKS.map(({ href, label, icon: Icon }) => (
           <Link
