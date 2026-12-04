@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
-import { FileText, History, Mic, Printer } from "lucide-react";
+import { FileText, History, ImageDown, Mic, Printer } from "lucide-react";
 import { nowMinutes, todayISO } from "@/lib/dates";
 import { applyToEngagements, compareEngagements, isPast } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
@@ -372,10 +372,19 @@ export function EngagementView() {
           {!isEmpty && (
             <>
               <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=pdf" download onClick={onDownload}>
-                <FileText className="h-4 w-4" aria-hidden /> PDF
+                <FileText className="h-4 w-4 max-sm:hidden" aria-hidden /> PDF
               </a>
               <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=docx" download onClick={onDownload}>
-                <FileText className="h-4 w-4" aria-hidden /> Word
+                <FileText className="h-4 w-4 max-sm:hidden" aria-hidden /> Word
+              </a>
+              <a
+                className={`${btn.secondary} max-sm:px-2.5`}
+                href="/api/engagements/export?format=png"
+                download
+                onClick={onDownload}
+                title="A 4K picture (PNG) that stays sharp when zoomed in or cropped"
+              >
+                <ImageDown className="h-4 w-4 max-sm:hidden" aria-hidden /> Image
               </a>
               <button
                 type="button"
@@ -385,7 +394,7 @@ export function EngagementView() {
                   window.print();
                 }}
               >
-                <Printer className="h-4 w-4" aria-hidden /> Print
+                <Printer className="h-4 w-4 max-sm:hidden" aria-hidden /> Print
               </button>
             </>
           )}

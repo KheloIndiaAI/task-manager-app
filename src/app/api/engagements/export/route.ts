@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { nowMinutes, todayISO } from "@/lib/dates";
 import { engagementDocx } from "@/lib/engagement-docx";
+import { engagementImage } from "@/lib/engagement-image";
 import { engagementPdf, fitSheetForFile } from "@/lib/engagement-pdf";
 import { sheetContent } from "@/lib/engagement-sheet";
 import { getSheetFormat, listEngagements } from "@/lib/storage";
@@ -11,12 +12,15 @@ const FORMATS = {
     render: engagementDocx,
     type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   },
+  png: { render: engagementImage, type: "image/png" },
 };
+
+const isFormat = (format: string | null): format is keyof typeof FORMATS => Boolean(format && Object.hasOwn(FORMATS, format));
 
 export async function GET(req: NextRequest) {
   const format = req.nextUrl.searchParams.get("format");
-  if (format !== "pdf" && format !== "docx") {
-    return NextResponse.json({ error: "format must be pdf or docx" }, { status: 400 });
+  if (!isFormat(format)) {
+    return NextResponse.json({ error: "format must be pdf, docx or png" }, { status: 400 });
   }
   const today = todayISO();
   const [engagements, sheetFormat] = await Promise.all([listEngagements(), getSheetFormat()]);
