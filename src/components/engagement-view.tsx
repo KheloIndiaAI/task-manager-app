@@ -8,7 +8,7 @@ import { FileText, History, ImageDown, LogOut, Printer } from "lucide-react";
 import { nowMinutes, todayISO } from "@/lib/dates";
 import { applyToEngagements, compareEngagements, isPast } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
-import { clearFormatting, plainText, realign, restyle, sameText, tidy, withDefaults, type RichText } from "@/lib/rich-text";
+import { clearFormatting, plainText, realign, resize, restyle, sameText, tidy, withDefaults, type RichText } from "@/lib/rich-text";
 import { cellEntries, editCell, editCells } from "@/lib/sheet-edit";
 import { fitSheet, isOverfull, isShrunk } from "@/lib/sheet-layout";
 import { measureByTable } from "@/lib/sheet-measure";
@@ -23,6 +23,7 @@ import {
   selectionLook,
   sharedLook,
   SheetCellEditor,
+  stepSelection,
   styleSelection,
   type CursorStart,
 } from "./sheet-cell-editor";
@@ -193,7 +194,7 @@ export function EngagementView() {
 
   // ---- Toolbar ----
 
-  const changeSelected = (change: (text: RichText) => RichText) => save(editCells(selected, change, sheet.days, sheetFormat));
+  const changeSelected = (change: (text: RichText, cell: SheetCell) => RichText) => save(editCells(selected, change, sheet.days, sheetFormat));
   const entryId = openCell ? (cellEntries(openCell.key)[0] ?? null) : null;
   const dayOf = (cell: SheetCell) =>
     sheet.days.find(({ key, entries }) => cell.key === `day:${key}` || entries.some((entry) => cellEntries(cell.key).includes(entry.id)));
@@ -450,6 +451,11 @@ export function EngagementView() {
               onRedo={redo}
               onStyle={(patch) =>
                 openCell && editor ? styleSelection(editor, patch) : changeSelected((text) => restyle(text, withDefaults(patch)))
+              }
+              onStep={(change) =>
+                openCell && editor
+                  ? stepSelection(editor, openCell.base, change)
+                  : changeSelected((text, cell) => resize(text, (run) => resolveRun(run, cell.base).size, change))
               }
               onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
               onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}

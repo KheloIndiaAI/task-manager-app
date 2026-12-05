@@ -326,7 +326,8 @@ function furthest(
 /** A sheet with room to spare takes up the page: first with larger text, then with taller days. */
 function fillPage(content: SheetContent, measure: Measure, fits: (sheet: EngagementSheet) => boolean): EngagementSheet {
   const sized = (size: number, space: number): EngagementSheet => {
-    const scale: Scale = { text: size, when: size, space, manual: size };
+    // Sizes picked by hand stay as picked, so the toolbar's number is the size on the sheet.
+    const scale: Scale = { text: size, when: size, space, manual: 1 };
     const ends = { ...scale, space: Math.min(space, ROOMIEST_ENDS) };
     return assembleSheet(content, { page: ends, days: content.days.map(() => scale), box: ends });
   };

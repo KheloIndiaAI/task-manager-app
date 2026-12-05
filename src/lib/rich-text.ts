@@ -111,6 +111,14 @@ export function restyle(text: RichText, patch: StylePatch): RichText {
   );
 }
 
+/** One whole size up or down from the size some text has now, which may be a half. */
+export const stepSize = (size: number, change: 1 | -1): number =>
+  Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, change > 0 ? Math.floor(size) + 1 : Math.ceil(size) - 1));
+
+/** Makes every run one size larger or smaller than it is now, so that different sizes stay different. */
+export const resize = (text: RichText, sizeOf: (run: RichRun) => number, change: 1 | -1): RichText =>
+  tidy(text.map((line) => ({ ...line, runs: line.runs.map((run) => ({ ...run, size: stepSize(sizeOf(run), change) })) })));
+
 export const realign = (text: RichText, align: Alignment | null): RichText =>
   text.map(({ runs }) => (align ? { align, runs } : { runs }));
 

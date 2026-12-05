@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { blankEngagement } from "./engagement-logic";
 import { buildDay, EMPTY_FORMAT, subjectText } from "./engagement-sheet";
 import { richText, type RichText } from "./rich-text";
+import { resize } from "./rich-text";
 import { editCell, editCells } from "./sheet-edit";
 import type { Engagement } from "./types";
 
@@ -127,5 +128,14 @@ describe("editCells", () => {
         },
       },
     ]);
+  });
+});
+
+describe("the size buttons", () => {
+  it("step every run from its own size, so that a larger one stays larger", () => {
+    const text = [{ runs: [{ text: "Call " }, { text: "today", size: 15.5 }] }];
+    const sizes = (change: 1 | -1) => resize(text, (run) => run.size ?? 14, change)[0].runs.map((run) => run.size);
+    expect(sizes(1)).toEqual([15, 16]);
+    expect(sizes(-1)).toEqual([13, 15]);
   });
 });

@@ -175,13 +175,13 @@ export function mergeChanges(changes: SheetChange[]): SheetChange {
 /** Applies one formatting change to whole cells. */
 export function editCells(
   cells: SheetCell[],
-  restyleText: (text: RichText) => RichText,
+  restyleText: (text: RichText, cell: SheetCell) => RichText,
   days: SheetDay[],
   format: SheetFormat
 ): SheetChange {
   return mergeChanges(
     cells.flatMap((cell) => {
-      const result = editCell(cell.key, restyleText(cell.text), days, format);
+      const result = editCell(cell.key, restyleText(cell.text, cell), days, format);
       return "change" in result ? [result.change] : [];
     })
   );

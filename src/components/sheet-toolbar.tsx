@@ -22,7 +22,7 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
-import { ALIGNMENTS, MAX_FONT_SIZE, MIN_FONT_SIZE, SHEET_FONTS, type Alignment, type SheetFont, type StylePatch } from "@/lib/rich-text";
+import { ALIGNMENTS, SHEET_FONTS, type Alignment, type SheetFont, type StylePatch } from "@/lib/rich-text";
 import type { SelectionLook } from "./sheet-cell-editor";
 
 const SIZES = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48];
@@ -98,6 +98,7 @@ export interface SheetToolbarProps {
   onUndo: () => void;
   onRedo: () => void;
   onStyle: (patch: StylePatch) => void;
+  onStep: (change: 1 | -1) => void;
   onAlign: (align: Alignment) => void;
   onClear: () => void;
   onFill: (color: string | null) => void;
@@ -117,6 +118,7 @@ export function SheetToolbar({
   onUndo,
   onRedo,
   onStyle,
+  onStep,
   onAlign,
   onClear,
   onFill,
@@ -136,10 +138,6 @@ export function SheetToolbar({
     setPanel(null);
   };
   const size = look?.size ?? null;
-  const step = (change: number) => {
-    const next = Math.round(size ?? 11) + change;
-    onStyle({ size: Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, next)) });
-  };
   const current = panel === "fill" ? fill : panel ? look?.[panel] : null;
   const select = "h-9 shrink-0 rounded-md border border-transparent bg-transparent px-1 text-sm text-ink enabled:hover:bg-raised disabled:opacity-35";
 
@@ -174,7 +172,7 @@ export function SheetToolbar({
           </select>
         </Group>
         <Group>
-          <Tool icon={Minus} label="Smaller text" disabled={off} onClick={() => step(-1)} />
+          <Tool icon={Minus} label="Smaller text" disabled={off} onClick={() => onStep(-1)} />
           <select
             aria-label="Text size"
             className={`${select} w-14 border-line!`}
@@ -189,7 +187,7 @@ export function SheetToolbar({
                 <option key={value}>{value}</option>
               ))}
           </select>
-          <Tool icon={Plus} label="Larger text" disabled={off} onClick={() => step(1)} />
+          <Tool icon={Plus} label="Larger text" disabled={off} onClick={() => onStep(1)} />
         </Group>
         <Group>
           <Tool icon={Bold} label="Bold" disabled={off} pressed={Boolean(look?.bold)} onClick={() => onStyle({ bold: !look?.bold })} />

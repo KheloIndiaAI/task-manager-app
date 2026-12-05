@@ -14,6 +14,7 @@ import { resolveRun, type CellBase, type ResolvedRun, type SheetCell } from "@/l
 import {
   cleanStyle,
   MAX_LINES,
+  stepSize,
   tidy,
   withDefaults,
   type Alignment,
@@ -151,6 +152,28 @@ export function sharedLook(runs: ResolvedRun[], aligns: Alignment[]): SelectionL
 }
 
 export const styleSelection = (editor: Editor, patch: StylePatch) => editor.chain().focus().setMark("look", withDefaults(patch)).run();
+/** One size larger or smaller, each stretch of the selection from its own size. */
+export function stepSelection(editor: Editor, base: CellBase, change: 1 | -1) {
+  const stepped = (attrs: unknown) => {
+    const style = cleanStyle(attrs);
+    return { ...style, size: stepSize(resolveRun({ ...style, text: "" }, base).size, change) };
+  };
+  const { selection, storedMarks } = editor.state;
+  const { from, to, empty, $from } = selection;
+  if (empty) return editor.chain().focus().setMark("look", stepped((storedMarks ?? $from.marks())[0]?.attrs)).run();
+  return editor
+    .chain()
+    .focus()
+    .command(({ tr, state }) => {
+      state.doc.nodesBetween(from, to, (node, at) => {
+        if (!node.isText) return;
+        const mark = state.schema.marks.look.create(stepped(node.marks[0]?.attrs));
+        tr.addMark(Math.max(at, from), Math.min(at + node.nodeSize, to), mark);
+      });
+      return true;
+    })
+    .run();
+}
 export const alignSelection = (editor: Editor, align: Alignment) =>
   editor.chain().focus().updateAttributes("paragraph", { align }).run();
 export const clearSelection = (editor: Editor) =>
