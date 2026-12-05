@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blankEngagement } from "./engagement-logic";
 import { EMPTY_FORMAT, sheetContent } from "./engagement-sheet";
-import { fitSheet, isShrunk, PAGE, sheetHeight } from "./sheet-layout";
+import { fitSheet, isShrunk, layoutDay, PAGE, sheetHeight } from "./sheet-layout";
 import { measureByTable } from "./sheet-measure";
 import type { Engagement } from "./types";
 
@@ -28,10 +28,25 @@ const height = (sheet: ReturnType<typeof fit>) => sheetHeight(sheet, measureByTa
 const ROOM = PAGE.height - PAGE.top - PAGE.bottom;
 
 describe("fitSheet", () => {
-  it("leaves a sheet that fits at full size", () => {
+  it("makes a short sheet's text larger, all alike, until it takes up the page", () => {
     const sheet = fit(5, 2);
     expect(isShrunk(sheet)).toBe(false);
-    expect(new Set(sizes(sheet).map((size) => size.subject))).toEqual(new Set([11]));
+    const subjects = new Set(sizes(sheet).map((size) => size.subject));
+    expect(subjects.size).toBe(1);
+    expect([...subjects][0]).toBeGreaterThan(11);
+    expect(height(sheet)).toBeLessThanOrEqual(ROOM);
+    expect(height(sheet)).toBeGreaterThan(ROOM * 0.9);
+    // The date column widens with the text, so each date and time still has a line to itself.
+    for (const day of sheet.days) {
+      expect(layoutDay(day, measureByTable).rows.every((row) => row.when.length <= 1)).toBe(true);
+    }
+  });
+
+  it("fills the page with taller days when there is very little on it, without huge text", () => {
+    const sheet = fit(1, 1, "Review meeting");
+    expect(sheet.days[0].lines.find((line) => line.subject)!.subject!.base.fit).toBeLessThanOrEqual(15.5);
+    expect(height(sheet)).toBeGreaterThan(ROOM * 0.9);
+    expect(height(sheet)).toBeLessThanOrEqual(ROOM);
   });
 
   it("makes the text smaller from the bottom of the page up, only as far up as it needs to", () => {

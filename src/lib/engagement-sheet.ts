@@ -23,6 +23,16 @@ export const SHEET = {
   noteGap: 12,
 } as const;
 
+/**
+ * The date, subject and venue columns. When the text is made larger to fill the page, the date column
+ * widens with it, out of the subject column, so that dates and times stay on one line.
+ */
+export function columnWidths(when = 1): [number, number, number] {
+  const [date, subject, venue] = SHEET.columns;
+  const wider = date * Math.max(1, when);
+  return [wider, subject + date - wider, venue];
+}
+
 export const SHEET_COLOR = {
   header: "#2f5496",
   heading: "#ffffff",

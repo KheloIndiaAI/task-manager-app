@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useRouter } from "next/navigation";
@@ -372,7 +372,7 @@ export function EngagementView() {
     // across about 70% of the width, drawn as large as that allows, and the panel on the right,
     // staying in view while the sheet scrolls.
     <div
-      className={`${sheetFonts} mx-auto flex max-w-[735px] flex-col gap-4 min-[960px]:grid min-[960px]:max-w-none min-[960px]:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] min-[960px]:gap-x-6`}
+      className={`${sheetFonts} mx-auto flex max-w-[735px] flex-col gap-4 min-[960px]:grid min-[960px]:max-w-none min-[960px]:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] min-[960px]:gap-x-6 print:block print:max-w-none`}
     >
       <header className="no-print flex flex-wrap items-center justify-between gap-3 min-[960px]:col-start-1 min-[960px]:row-start-1">
         <h1 className="text-2xl font-semibold tracking-tight">Engagement</h1>
@@ -476,7 +476,7 @@ export function EngagementView() {
               onClick={onClick}
               onKeyDown={onKeyDown}
             >
-              <div data-cell={sheet.title.key} className="sheet-title">
+              <div data-cell={sheet.title.key} className="sheet-title" style={{ "--fit-space": sheet.scale.page.space } as CSSProperties}>
                 {draw(sheet.title)}
               </div>
               {isEmpty ? (
@@ -491,7 +491,7 @@ export function EngagementView() {
                 ? "There is too much here for one page, even at the smallest size."
                 : isShrunk(sheet)
                   ? "Text is made smaller on the printed page, from the bottom up, so that everything fits on one page."
-                  : "Everything fits on one page at full size."}
+                  : "The sheet is sized to fill one page."}
             </p>
           </div>
         )}

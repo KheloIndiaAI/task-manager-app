@@ -19,6 +19,7 @@ import {
   type IBorderOptions,
 } from "docx";
 import {
+  columnWidths,
   resolveCell,
   SHEET,
   SHEET_COLOR,
@@ -41,8 +42,9 @@ const ROW_LINE = line(SHEET_COLOR.rowLine);
 const VENUE_LINE = line(SHEET_COLOR.venueLine);
 
 const shading = (color: string) => ({ type: ShadingType.CLEAR, color: "auto", fill: hex(color) });
-const width = (...columns: number[]) => ({
-  size: twips(columns.reduce((sum, column) => sum + SHEET.columns[column], 0)),
+/** The width of some of the columns, as they are for dates and times of this scale. */
+const width = (when: number, ...columns: number[]) => ({
+  size: twips(columns.reduce((sum, column) => sum + columnWidths(when)[column], 0)),
   type: WidthType.DXA,
 });
 const sides = (left: number, right: number) => ({
@@ -104,7 +106,7 @@ function headerRow(sheet: EngagementSheet): TableRow {
     children: sheet.headings.map(
       (heading, column) =>
         new TableCell({
-          width: width(column),
+          width: width(sheet.scale.page.when, column),
           verticalAlign: VerticalAlignTable.CENTER,
           margins: sides(0, 0),
           shading: shading(SHEET_COLOR.header),
@@ -143,10 +145,10 @@ function dayRows(day: SheetDay): TableRow[] {
     return new TableRow({
       cantSplit: true,
       children: [
-        new TableCell({ ...cell, width: width(0), borders, children: paragraphs(whenRuns(item), small, spaced) }),
+        new TableCell({ ...cell, width: width(day.scale.when, 0), borders, children: paragraphs(whenRuns(item), small, spaced) }),
         new TableCell({
           ...cell,
-          width: width(1),
+          width: width(day.scale.when, 1),
           borders: { ...borders, right: VENUE_LINE },
           // The blank line between two of today's entries is an empty line of the size of their text.
           children: item.subject ? cellParagraphs(item.subject, spaced) : paragraphs([], item.gap?.fit ?? small, spaced),
@@ -154,7 +156,7 @@ function dayRows(day: SheetDay): TableRow[] {
         new TableCell({
           ...cell,
           margins: VENUE_SIDES,
-          width: width(2),
+          width: width(day.scale.when, 2),
           verticalAlign: VerticalAlignTable.CENTER,
           verticalMerge: merged ? VerticalMergeType.CONTINUE : VerticalMergeType.RESTART,
           borders: {
@@ -208,7 +210,7 @@ function boxRows({ box, scale }: EngagementSheet): TableRow[] {
       right: right ? ROW_LINE : NONE,
     });
     const across = (children: Paragraph[]) => [
-      new TableCell({ ...cell, columnSpan: 3, width: width(0, 1, 2), margins: TEXT_SIDES, borders: borders(true, true), children }),
+      new TableCell({ ...cell, columnSpan: 3, width: width(scale.box.when, 0, 1, 2), margins: TEXT_SIDES, borders: borders(true, true), children }),
     ];
     const children =
       row.kind === "wide"
@@ -219,14 +221,14 @@ function boxRows({ box, scale }: EngagementSheet): TableRow[] {
               new TableCell({
                 ...cell,
                 columnSpan: 2,
-                width: width(0, 1),
+                width: width(scale.box.when, 0, 1),
                 margins: TEXT_SIDES,
                 borders: borders(true, false),
                 children: cellParagraphs(row.subject, spaced),
               }),
               new TableCell({
                 ...cell,
-                width: width(2),
+                width: width(scale.box.when, 2),
                 margins: VENUE_SIDES,
                 borders: borders(false, true),
                 children: cellParagraphs(row.venue, spaced),
@@ -253,8 +255,8 @@ export async function engagementDocx(sheet: EngagementSheet): Promise<Uint8Array
           ...cellParagraphs(sheet.title, { after: SHEET.titleGap * sheet.scale.page.space }),
           new Table({
             layout: TableLayoutType.FIXED,
-            width: width(0, 1, 2),
-            columnWidths: SHEET.columns.map(twips),
+            width: width(sheet.scale.page.when, 0, 1, 2),
+            columnWidths: columnWidths(sheet.scale.page.when).map(twips),
             rows: [headerRow(sheet), ...sheet.days.flatMap(dayRows), ...boxRows(sheet)],
           }),
           // Word always adds a line after a table. Left at full size, it could start a second page.

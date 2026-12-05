@@ -6,6 +6,7 @@ import { engagementPdf, fitSheetForFile } from "./engagement-pdf";
 import {
   assembleSheet,
   buildDay,
+  halfPoints,
   EMPTY_FORMAT,
   isFooterNote,
   SHEET_COLOR,
@@ -239,10 +240,13 @@ describe("exports", () => {
         ],
       },
     };
-    const xml = readZipEntry(Buffer.from(await engagementDocx(build([styled]))), "word/document.xml");
+    const built = build([styled]);
+    // A size picked by hand grows with the rest of a sheet that has room to spare.
+    const { manual } = built.days[0].lines.find((line) => line.subject)!.subject!.base;
+    const xml = readZipEntry(Buffer.from(await engagementDocx(built)), "word/document.xml");
     const run = (text: string) => xml.match(new RegExp(`<w:r>(?:(?!</w:r>).)*>${text}</w:t></w:r>`))?.[0] ?? "";
     expect(run("Plan")).toContain('w:ascii="Arial"');
-    expect(run("Plan")).toContain('<w:sz w:val="28"/>');
+    expect(run("Plan")).toContain(`<w:sz w:val="${halfPoints(14 * manual) * 2}"/>`);
     expect(run("Plan")).toContain('<w:b w:val="false"/>');
     expect(run("Plan")).toContain("<w:i/>");
     expect(run("Plan")).toContain("<w:u ");

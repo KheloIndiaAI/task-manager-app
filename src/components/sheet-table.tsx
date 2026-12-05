@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { SHEET, SHEET_COLOR, type EngagementSheet, type SheetCell, type SheetDay } from "@/lib/engagement-sheet";
+import { columnWidths, SHEET, SHEET_COLOR, type EngagementSheet, type SheetCell, type SheetDay } from "@/lib/engagement-sheet";
 import { noteWidths } from "@/lib/sheet-layout";
 import { measureByTable } from "@/lib/sheet-measure";
 
@@ -144,10 +144,14 @@ export function SheetTable({ sheet, draw }: { sheet: EngagementSheet; draw: Draw
   const { page } = sheet.scale;
   const firstRows = sheet.days.map((_, index) => sheet.days.slice(0, index).reduce((sum, day) => sum + day.lines.length, 0));
   const dayRows = sheet.days.reduce((sum, day) => sum + day.lines.length, 0);
+  const widths = columnWidths(page.when);
+  const [date] = widths;
+  const total = widths.reduce((sum, width) => sum + width, 0);
   return (
-    <table className="w-full table-fixed border-collapse">
+    <table className="w-full table-fixed border-collapse" style={{ "--date-column": `${(date / total) * 100}%` } as CSSProperties}>
       <colgroup>
-        <col className="w-[88px] sm:w-[21%]" />
+        {/* Phones show the text at its normal size, so their columns stay as they are. */}
+        <col className="w-[88px] sm:w-[var(--date-column)] print:w-[var(--date-column)]" />
         <col />
         <col className="w-[78px] sm:w-[19.5%]" />
       </colgroup>

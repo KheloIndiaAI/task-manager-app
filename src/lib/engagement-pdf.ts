@@ -2,6 +2,7 @@ import path from "node:path";
 import PDFDocument from "pdfkit";
 import {
   buildDay,
+  columnWidths,
   SHEET,
   SHEET_COLOR,
   type EngagementSheet,
@@ -160,7 +161,8 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
   });
 
   const left = (PAGE.width - TOTAL) / 2;
-  const edges = [left, left + SHEET.columns[0], left + SHEET.columns[0] + SHEET.columns[1], left + TOTAL];
+  const columns = columnWidths(sheet.scale.page.when);
+  const edges = [left, left + columns[0], left + columns[0] + columns[1], left + TOTAL];
   const pageEnd = PAGE.height - PAGE.bottom;
   const draw = (lines: LaidLine[], x: number, y: number, width: number) => drawLines(doc, measure, lines, x, y, width);
   const rule = (x1: number, y1: number, x2: number, y2: number, color: string) =>
@@ -171,7 +173,7 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
     const bottom = y + head.headerHeight;
     doc.rect(left, y, TOTAL, head.headerHeight).fill(SHEET_COLOR.header);
     head.headings.forEach((lines, column) =>
-      draw(lines, edges[column], y + (head.headerHeight - textHeight(lines)) / 2, SHEET.columns[column])
+      draw(lines, edges[column], y + (head.headerHeight - textHeight(lines)) / 2, columns[column])
     );
     rule(left, y, edges[3], y, SHEET_COLOR.columnLine);
     for (const x of edges) rule(x, y, x, bottom, SHEET_COLOR.columnLine);
@@ -180,7 +182,7 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
 
   const drawDay = ({ day, rows, top: space, height }: LaidDay, top: number) => {
     const bottom = top + height;
-    const inner = (column: number) => SHEET.columns[column] - SHEET.cellLeft - SHEET.cellRight;
+    const inner = (column: number) => columns[column] - SHEET.cellLeft - SHEET.cellRight;
     doc.rect(left, top, TOTAL, height).fill(day.fill);
     let y = top + space;
     rows.forEach((row, index) => {
@@ -192,7 +194,7 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
         row.venue,
         edges[2] + SHEET.venueSide,
         y + (block - textHeight(row.venue)) / 2,
-        SHEET.columns[2] - SHEET.venueSide * 2
+        columns[2] - SHEET.venueSide * 2
       );
       y += row.height;
     });
@@ -234,7 +236,7 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
         row.cells.forEach((lines, index) => draw(lines, x + (index > 0 ? row.widths[0] + SHEET.noteGap : 0), at, row.widths[index]));
       } else {
         draw(row.subject, x, at, edges[2] - x - SHEET.cellRight);
-        draw(row.venue, edges[2] + SHEET.venueSide, at, SHEET.columns[2] - SHEET.venueSide * 2);
+        draw(row.venue, edges[2] + SHEET.venueSide, at, columns[2] - SHEET.venueSide * 2);
       }
       at += row.height;
     }

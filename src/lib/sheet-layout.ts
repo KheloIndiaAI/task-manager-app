@@ -1,5 +1,6 @@
 import {
   assembleSheet,
+  columnWidths,
   contentBox,
   contentDay,
   FULL_SCALE,
@@ -22,7 +23,7 @@ export const LINE_HEIGHT = 1.2207;
 export const RULE = 0.75;
 
 // Word and the browser's own print layout round a little differently from the sums here.
-const SLACK = 20;
+const SLACK = 12;
 
 export interface Face {
   font: SheetFont;
@@ -109,15 +110,15 @@ export interface LaidDay {
   height: number;
 }
 
-const innerWidth = (column: number) => SHEET.columns[column] - SHEET.cellLeft - SHEET.cellRight;
-
 export function layoutDay(day: SheetDay, measure: Measure): LaidDay {
+  const columns = columnWidths(day.scale.when);
+  const innerWidth = (column: number) => columns[column] - SHEET.cellLeft - SHEET.cellRight;
   const rows = day.lines.map((line) => {
     const when = layoutLines(whenRuns(line), innerWidth(0), measure);
     const subject = layoutLines(line.subject ? resolveCell(line.subject) : [], innerWidth(1), measure);
     const venue = layoutLines(
       line.venue?.cell ? resolveCell(line.venue.cell) : [],
-      SHEET.columns[2] - SHEET.venueSide * 2,
+      columns[2] - SHEET.venueSide * 2,
       measure
     );
     const height = line.gap ? line.gap.fit * LINE_HEIGHT : Math.max(textHeight(when), textHeight(subject));
@@ -146,7 +147,8 @@ export interface LaidHead {
 export function layoutHead(sheet: EngagementSheet, measure: Measure): LaidHead {
   const total = SHEET.columns.reduce((sum, column) => sum + column, 0);
   const title = layoutLines(resolveCell(sheet.title), total, measure);
-  const headings = sheet.headings.map((cell, column) => layoutLines(resolveCell(cell), SHEET.columns[column], measure));
+  const columns = columnWidths(sheet.scale.page.when);
+  const headings = sheet.headings.map((cell, column) => layoutLines(resolveCell(cell), columns[column], measure));
   const { space } = sheet.scale.page;
   const headerHeight = Math.max(SHEET.headerHeight * space, ...headings.map((lines) => textHeight(lines) + 2));
   const gap = SHEET.titleGap * space;
@@ -219,6 +221,12 @@ const TINY = 0.5;
 const TIGHT = 0.5;
 // Enough for a long sheet's text to be made smaller one day at a time.
 const STEPS = 64;
+// A short sheet's text grows to fill the page, up to about 15 points where it normally has 11,
+const LARGEST = 1.4;
+// and then the days are given the rest as space around them: enough for a single day to reach the end.
+const ROOMIEST = 90;
+// The headings and the grey box under the table look wrong stretched that far.
+const ROOMIEST_ENDS = 2;
 
 /**
  * What to give up, in order, until everything fits. Each stage goes from 0 (the end of the stage
@@ -291,11 +299,49 @@ function fillSpareRoom(sheet: EngagementSheet, measure: Measure): EngagementShee
   });
 }
 
-/** Keeps the text as large as it can be with the whole sheet on one page. */
+/** The sheet furthest along from 0, which has to fit, towards 1 that still fits. */
+function furthest(
+  build: (amount: number) => EngagementSheet,
+  fits: (sheet: EngagementSheet) => boolean,
+  steps = STEPS
+): EngagementSheet {
+  const whole = build(1);
+  if (fits(whole)) return whole;
+  let best = build(0);
+  let low = 0;
+  let high = steps;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    const sheet = build(middle / steps);
+    if (fits(sheet)) {
+      best = sheet;
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return best;
+}
+
+/** A sheet with room to spare takes up the page: first with larger text, then with taller days. */
+function fillPage(content: SheetContent, measure: Measure, fits: (sheet: EngagementSheet) => boolean): EngagementSheet {
+  const sized = (size: number, space: number): EngagementSheet => {
+    const scale: Scale = { text: size, when: size, space, manual: size };
+    const ends = { ...scale, space: Math.min(space, ROOMIEST_ENDS) };
+    return assembleSheet(content, { page: ends, days: content.days.map(() => scale), box: ends });
+  };
+  const larger = furthest((amount) => sized(1 + amount * (LARGEST - 1), 1), fits);
+  const size = larger.scale.page.text;
+  // Space is not tied to half points, so it is set finely enough to leave next to nothing over.
+  return furthest((amount) => sized(size, 1 + amount * (ROOMIEST - 1)), fits, STEPS * 64);
+}
+
+/** Makes the whole sheet take up one page: larger text when there is little on it, smaller when there is a lot. */
 export function fitSheet(content: SheetContent, measure: Measure): EngagementSheet {
   const fits = (sheet: EngagementSheet) => sheetHeight(sheet, measure) <= ROOM;
   const full = assembleSheet(content);
-  if (fits(full)) return full;
+  if (content.days.length === 0 && !full.box) return full;
+  if (fits(full)) return fillPage(content, measure, fits);
 
   const all = stages(content.days.length);
   for (const stage of all) {

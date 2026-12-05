@@ -219,14 +219,21 @@ dialog.sheet[open] {
   body {
     background: #fff;
   }
-  /* Leaves 514pt, the width the sheet's 11pt text and columns are measured for. */
+  /*
+   * With no page margin the browser has nowhere to print its own date, title, link and page number.
+   * The sheet brings its own margins, which leave 514pt: the width its text and columns are measured for.
+   */
   @page {
     size: A4;
-    margin: 12mm 14.3mm;
+    margin: 0;
   }
-  main,
-  #engagement-sheet {
+  main {
     padding: 0 !important;
+  }
+  #engagement-sheet {
+    padding: 12mm 14.3mm !important;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
   }
   #engagement-sheet * {
     print-color-adjust: exact;

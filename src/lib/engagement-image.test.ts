@@ -34,12 +34,13 @@ const onePage = Math.ceil((IMAGE_WIDTH * PAGE.height) / PAGE.width);
 const margin = Math.round((PAGE.top * IMAGE_WIDTH) / PAGE.width);
 
 describe("engagementImage", () => {
-  it("is a 4K-wide PNG of the sheet, without the empty end of the page", { timeout: 30_000 }, async () => {
+  it("is a 4K-wide PNG of the sheet, with the same margin above and below", { timeout: 30_000 }, async () => {
     const png = await render(12);
     expect([...png.subarray(1, 4)].map((code) => String.fromCharCode(code)).join("")).toBe("PNG");
     const { width, height, blank } = await pixels(png);
     expect(width).toBe(3840);
-    expect(height).toBeLessThan(onePage * 0.8);
+    expect(height).toBeLessThanOrEqual(onePage);
+    expect(height).toBeGreaterThan(onePage * 0.9);
     // The same white margin above and below the sheet.
     expect(blank(margin - 1) && blank(height - margin)).toBe(true);
     expect(blank(margin) || blank(height - margin - 1)).toBe(false);
