@@ -151,29 +151,38 @@ export function sharedLook(runs: ResolvedRun[], aligns: Alignment[]): SelectionL
   };
 }
 
-export const styleSelection = (editor: Editor, patch: StylePatch) => editor.chain().focus().setMark("look", withDefaults(patch)).run();
-/** One size larger or smaller, each stretch of the selection from its own size. */
-export function stepSelection(editor: Editor, base: CellBase, change: 1 | -1) {
-  const stepped = (attrs: unknown) => {
-    const style = cleanStyle(attrs);
-    return { ...style, size: stepSize(resolveRun({ ...style, text: "" }, base).size, change) };
-  };
-  const { selection, storedMarks } = editor.state;
+/**
+ * Gives each stretch of text in the selection a new look made from its old one. With only a cursor
+ * in the cell that is all of its text, or the size controls would seem to do nothing.
+ */
+function relook(editor: Editor, change: (style: RichStyle) => StylePatch) {
+  const { selection, storedMarks, doc } = editor.state;
   const { from, to, empty, $from } = selection;
-  if (empty) return editor.chain().focus().setMark("look", stepped((storedMarks ?? $from.marks())[0]?.attrs)).run();
+  // A cell with no text yet: the look is for what gets typed.
+  if (!doc.textContent) return editor.chain().focus().setMark("look", change(cleanStyle((storedMarks ?? $from.marks())[0]?.attrs))).run();
   return editor
     .chain()
     .focus()
     .command(({ tr, state }) => {
-      state.doc.nodesBetween(from, to, (node, at) => {
+      state.doc.nodesBetween(empty ? 0 : from, empty ? state.doc.content.size : to, (node, at) => {
         if (!node.isText) return;
-        const mark = state.schema.marks.look.create(stepped(node.marks[0]?.attrs));
-        tr.addMark(Math.max(at, from), Math.min(at + node.nodeSize, to), mark);
+        const mark = state.schema.marks.look.create({ ...node.marks[0]?.attrs, ...change(cleanStyle(node.marks[0]?.attrs)) });
+        tr.addMark(empty ? at : Math.max(at, from), empty ? at + node.nodeSize : Math.min(at + node.nodeSize, to), mark);
       });
       return true;
     })
     .run();
 }
+
+export const styleSelection = (editor: Editor, patch: StylePatch) =>
+  patch.size === undefined
+    ? editor.chain().focus().setMark("look", withDefaults(patch)).run()
+    : relook(editor, () => patch);
+
+/** One size larger or smaller, each stretch of text from its own size. */
+export const stepSelection = (editor: Editor, base: CellBase, change: 1 | -1) =>
+  relook(editor, (style) => ({ size: stepSize(resolveRun({ ...style, text: "" }, base).size, change) }));
+
 export const alignSelection = (editor: Editor, align: Alignment) =>
   editor.chain().focus().updateAttributes("paragraph", { align }).run();
 export const clearSelection = (editor: Editor) =>

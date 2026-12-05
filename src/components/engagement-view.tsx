@@ -194,6 +194,14 @@ export function EngagementView() {
 
   // ---- Toolbar ----
 
+  // So much is on the page that even sizes picked by hand are scaled down, which looks like nothing happening.
+  const warnIfFull = () => {
+    const { page, box, days: scales } = sheet.scale;
+    if ([page, box, ...scales].some((scale) => scale.manual < 1)) {
+      notify("The page is full, so text sizes are scaled down to fit it. Clear formatting on any oversized text to free up room.", true);
+    }
+  };
+
   const changeSelected = (change: (text: RichText, cell: SheetCell) => RichText) => save(editCells(selected, change, sheet.days, sheetFormat));
   const entryId = openCell ? (cellEntries(openCell.key)[0] ?? null) : null;
   const dayOf = (cell: SheetCell) =>
@@ -449,14 +457,16 @@ export function EngagementView() {
               hasRow={Boolean(entry)}
               onUndo={undo}
               onRedo={redo}
-              onStyle={(patch) =>
-                openCell && editor ? styleSelection(editor, patch) : changeSelected((text) => restyle(text, withDefaults(patch)))
-              }
-              onStep={(change) =>
-                openCell && editor
-                  ? stepSelection(editor, openCell.base, change)
-                  : changeSelected((text, cell) => resize(text, (run) => resolveRun(run, cell.base).size, change))
-              }
+              onStyle={(patch) => {
+                if (openCell && editor) styleSelection(editor, patch);
+                else changeSelected((text) => restyle(text, withDefaults(patch)));
+                if (patch.size) warnIfFull();
+              }}
+              onStep={(change) => {
+                if (openCell && editor) stepSelection(editor, openCell.base, change);
+                else changeSelected((text, cell) => resize(text, (run) => resolveRun(run, cell.base).size, change));
+                warnIfFull();
+              }}
               onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
               onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
               onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.key, color])) } })}
