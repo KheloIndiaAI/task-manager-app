@@ -59,6 +59,30 @@ describe("editCell", () => {
     expect(edit("day:2026-12-14", richText("31.02.2026"))).toHaveProperty("error");
   });
 
+  it("makes a stretch of days when a second date is typed, and a single day again when it is taken out", () => {
+    expect(edit("day:2026-12-14", richText("14.12.2026 (Mon) to 16.12.2026"))).toEqual({
+      change: {
+        entries: [{ id: "a", patch: { endDate: "2026-12-16" } }],
+        sheet: {
+          cells: { "day:2026-12-14": null, "day:2026-12-14..2026-12-16": richText("14.12.2026 (Mon) to 16.12.2026") },
+          fills: { "2026-12-14": null, "2026-12-14..2026-12-16": null },
+        },
+      },
+      message: "Moved 1 entry to 14.12.2026 (Mon) to 16.12.2026 (Wed)",
+    });
+    const stretch = [buildDay("2026-12-14", [entry("a", null, { endDate: "2026-12-16" })])];
+    expect(stretch[0].key).toBe("2026-12-14..2026-12-16");
+    expect(edit("day:2026-12-14..2026-12-16", richText("15.12.2026 (Mon) to 17.12.2026 (Wed)"), stretch)).toMatchObject({
+      change: {
+        entries: [{ id: "a", patch: { date: "2026-12-15", endDate: "2026-12-17" } }],
+        sheet: { cells: { "day:2026-12-15..2026-12-17": null } },
+      },
+    });
+    expect(edit("day:2026-12-14..2026-12-16", richText("14.12.2026 (Mon)"), stretch)).toMatchObject({
+      change: { entries: [{ id: "a", patch: { endDate: null } }], sheet: { cells: { "day:2026-12-14": null } } },
+    });
+  });
+
   it("takes a time typed beside or under the date as the first entry's time", () => {
     const untimed = days(entry("a", null));
     const typed: RichText[] = [

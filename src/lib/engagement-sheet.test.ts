@@ -3,7 +3,16 @@ import { describe, expect, it } from "vitest";
 import { engagementDocx } from "./engagement-docx";
 import { blankEngagement } from "./engagement-logic";
 import { engagementPdf, fitSheetForFile } from "./engagement-pdf";
-import { buildDay, EMPTY_FORMAT, SHEET_COLOR, sheetContent, subjectText, type SheetCell } from "./engagement-sheet";
+import {
+  assembleSheet,
+  buildDay,
+  EMPTY_FORMAT,
+  isFooterNote,
+  SHEET_COLOR,
+  sheetContent,
+  subjectText,
+  type SheetCell,
+} from "./engagement-sheet";
 import { plainText } from "./rich-text";
 import type { Engagement } from "./types";
 
@@ -73,6 +82,98 @@ describe("buildDay", () => {
   });
 });
 
+describe("today's entries", () => {
+  const date = "2026-12-07";
+  const day = (list: Engagement[]) => assembleSheet(sheetContent(list, EMPTY_FORMAT, date, 0)).days[0];
+
+  it("have a blank line between each of them, and other days don't", () => {
+    const list = [entry(date, "11:00 AM", "A", "SAI"), entry(date, "04:00 PM", "B", "SAI"), entry(date, "04:00 PM", "C", "SAI")];
+    const lines = day(list).lines;
+    expect(lines.map((line) => (line.gap ? "gap" : (words(line.subject) ?? "date")))).toEqual(["date", "A", "gap", "B", "gap", "C"]);
+    // A venue shared by all of them covers the blank lines too, as one cell.
+    expect(lines[0].venue).toMatchObject({ span: 6 });
+    expect(assembleSheet(sheetContent(list, EMPTY_FORMAT, "2026-12-06", 0)).days[0].lines.some((line) => line.gap)).toBe(false);
+  });
+
+  it("give the blank line between two venues a cell of its own", () => {
+    const lines = day([entry(date, "11:00 AM", "A", "SAI"), entry(date, "04:00 PM", "B", "SAI"), entry(date, "05:00 PM", "C", "VC")]).lines;
+    expect(lines.map(({ venue }) => venue && [words(venue.cell), venue.span])).toEqual([
+      [null, 1],
+      ["SAI", 3],
+      null,
+      null,
+      [null, 1],
+      ["VC", 1],
+    ]);
+  });
+});
+
+describe("a stretch of days", () => {
+  const visit = { ...entry("2026-12-26", null, "Study visit of committee on estimates", "Bengaluru"), endDate: "2026-12-30" };
+
+  it("is one row, labelled with its first and last day, after the single day it starts on", () => {
+    const content = sheetContent([visit, entry("2026-12-26", "10:00 AM", "Review")], EMPTY_FORMAT, "2026-12-20", 0);
+    const sheet = assembleSheet(content);
+    expect(sheet.days.map((item) => item.key)).toEqual(["2026-12-26", "2026-12-26..2026-12-30"]);
+    expect(sheet.days[1].lines[0].date?.text.map((line) => line.runs[0].text)).toEqual(["26.12.2026 (Sat) to", "30.12.2026 (Wed)"]);
+  });
+
+  it("stays on the sheet until its last day is over", () => {
+    const shown = (today: string) => sheetContent([visit], EMPTY_FORMAT, today, 23 * 60).days.length;
+    expect([shown("2026-12-28"), shown("2026-12-30"), shown("2026-12-31")]).toEqual([1, 1, 0]);
+  });
+});
+
+describe("the footer", () => {
+  const footer = (subject: string) => ({ ...entry(null, null, subject), footer: true });
+
+  it("tells notes that start with a date from other lines", () => {
+    expect(["26 to 30 Dec- Study visit", "22 Jan - Conclave", "Jan 22: Conclave", "5th-8th January tour", "12.01.2027 call"].every(isFooterNote)).toBe(true);
+    expect(["Meeting to be Scheduled with - J&K Principal Secy", "May I join", "2 meetings left", "10 AM call"].some(isFooterNote)).toBe(false);
+  });
+
+  it("puts lines across the box, then entries waiting for a date, then dated notes two to a row", () => {
+    const sheet = assembleSheet(
+      sheetContent(
+        [
+          footer("26 to 30 Dec- Study visit of committee on estimates to Bengaluru"),
+          footer("Meeting to be Scheduled with - J&K Principal Secy : Postponed"),
+          footer("22 Jan - Rodic Infra AI Conclave"),
+          entry(null, null, "Call with the High Commission"),
+        ],
+        EMPTY_FORMAT,
+        "2026-12-03",
+        0
+      )
+    );
+    const rows = sheet.box!.rows;
+    expect(rows.map((row) => row.kind)).toEqual(["wide", "wide", "entry", "notes"]);
+    const [line, , , notes] = rows;
+    expect(line.kind === "wide" && [words(line.cell), line.cell.base.color, line.cell.base.size]).toEqual([
+      "Meeting to be Scheduled with - J&K Principal Secy : Postponed",
+      SHEET_COLOR.remark,
+      11,
+    ]);
+    expect(notes.kind === "notes" && notes.cells.map((cell) => [words(cell), cell.base.align, cell.base.color])).toEqual([
+      ["26 to 30 Dec- Study visit of committee on estimates to Bengaluru", "left", SHEET_COLOR.note],
+      ["22 Jan - Rodic Infra AI Conclave", "right", SHEET_COLOR.note],
+    ]);
+    // Footer lines never land among the days.
+    expect(sheet.days).toEqual([]);
+  });
+});
+
+describe("the same meeting listed twice", () => {
+  it("is shown once", () => {
+    const list = [
+      entry("2026-12-09", "04:00 PM", "Meeting with ED Finance", "Shastri Bhawan"),
+      entry("2026-12-09", "4 PM", "meeting with ED  finance", "Shastri Bhawan"),
+      entry("2026-12-09", "05:00 PM", "Meeting with ED Finance", "Shastri Bhawan"),
+    ];
+    expect(sheetContent(list, EMPTY_FORMAT, "2026-12-03", 0).days[0].entries.map((item) => item.time)).toEqual(["04:00 PM", "05:00 PM"]);
+  });
+});
+
 describe("subjectText", () => {
   it("sets only attendance remarks in black", () => {
     expect(subjectText("Review ( Director Sir Will Attend)")).toEqual([
@@ -94,7 +195,29 @@ describe("exports", () => {
 
   it("leaves out past entries and lists unscheduled ones apart", () => {
     expect(sheet.days.map((day) => day.date)).toEqual(["2026-12-04", "2026-12-05"]);
-    expect(sheet.box?.rows.map((row) => words(row.subject))).toEqual(["Call with the High Commission"]);
+    expect(sheet.box?.rows.map((row) => (row.kind === "entry" ? words(row.subject) : row.kind))).toEqual([
+      "wide",
+      "Call with the High Commission",
+    ]);
+  });
+
+  it("puts the footer and today's blank lines into Word and the PDF", async () => {
+    const list = [
+      entry("2026-12-03", "10:00 AM", "Today one"),
+      entry("2026-12-03", "11:00 AM", "Today two"),
+      { ...entry(null, null, "Meeting to be Scheduled with - J&K Principal Secy : Postponed"), footer: true },
+      { ...entry(null, null, "26 to 30 Dec- Study visit of committee on estimates to Bengaluru"), footer: true },
+      { ...entry(null, null, "22 Jan - Rodic Infra AI Conclave"), footer: true },
+    ];
+    const footerSheet = build(list);
+    const xml = readZipEntry(Buffer.from(await engagementDocx(footerSheet)), "word/document.xml");
+    expect(xml).toContain("J&amp;K Principal Secy");
+    expect(xml).toContain("Rodic Infra AI Conclave");
+    // The two notes share a line, the second at a tab against the right edge.
+    expect(xml).toMatch(/J&amp;K Principal Secy : Postponed<\/w:t>/);
+    expect(xml).toContain('<w:tab w:val="right"');
+    const pdf = Buffer.from(await engagementPdf(footerSheet)).toString("latin1");
+    expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(1);
   });
 
   it("writes a Word document holding the upcoming entries", async () => {
@@ -145,11 +268,12 @@ describe("exports", () => {
     expect(await pages([])).toBe(1);
     expect(await pages(list)).toBe(1);
     const long = "word ".repeat(40).trim();
-    expect(await pages(Array.from({ length: 30 }, () => entry("2026-12-04", "10:00 AM", long)))).toBe(1);
-    expect(await pages(Array.from({ length: 60 }, (_, index) => entry(`2026-12-${10 + (index % 20)}`, "10:00 AM", "Review")))).toBe(1);
+    // Each its own meeting, since the same one listed twice is shown once.
+    expect(await pages(Array.from({ length: 30 }, (_, index) => entry("2026-12-04", "10:00 AM", `${long} ${index}`)))).toBe(1);
+    expect(await pages(Array.from({ length: 60 }, (_, index) => entry(`2026-12-${10 + (index % 20)}`, "10:00 AM", `Review ${index}`)))).toBe(1);
     expect(await pages([entry("2026-12-04", "10:00 AM", "x".repeat(200), "y".repeat(200))])).toBe(1);
     // Past what any readable size can hold, it goes on to more pages rather than losing rows.
-    expect(await pages(Array.from({ length: 300 }, () => entry("2026-12-04", "10:00 AM", long)))).toBeGreaterThan(1);
+    expect(await pages(Array.from({ length: 300 }, (_, index) => entry("2026-12-04", "10:00 AM", `${long} ${index}`)))).toBeGreaterThan(1);
     // Several whole PDFs, so it needs longer than the default when the image tests run alongside.
   }, 30_000);
 });

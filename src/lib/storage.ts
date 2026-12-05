@@ -1,5 +1,5 @@
 import { Redis } from "@upstash/redis";
-import { mergeEngagement, mergeSheet } from "./engagement-logic";
+import { mergeEngagement, mergeSheet, withoutDuplicates } from "./engagement-logic";
 import { blankTask } from "./task-logic";
 import type {
   Engagement,
@@ -99,7 +99,14 @@ function upgradeTask(raw: Task & { urgency?: Urgency }): Task {
 }
 
 function upgradeEngagement(raw: Engagement): Engagement {
-  return { ...raw, tone: raw.tone ?? "normal", venue: raw.venue ?? "", deletedAt: raw.deletedAt ?? null };
+  return {
+    ...raw,
+    endDate: raw.endDate ?? null,
+    tone: raw.tone ?? "normal",
+    venue: raw.venue ?? "",
+    footer: raw.footer ?? false,
+    deletedAt: raw.deletedAt ?? null,
+  };
 }
 
 // ---- Tasks ----
@@ -139,9 +146,23 @@ export async function purgeTask(id: string): Promise<boolean> {
 
 // ---- Engagements ----
 
-/** Includes recently deleted engagements; callers that only want live ones use listEngagements. */
+/**
+ * Includes recently deleted engagements; callers that only want live ones use listEngagements.
+ * A meeting saved more than once (same days, time, subject and venue) is kept once: the others are
+ * deleted, the way the Delete button does it, so they can't come back into view when one is edited.
+ */
 export async function listAllEngagements(): Promise<Engagement[]> {
-  return (await readAll("engagement")).map(upgradeEngagement);
+  const all = (await readAll("engagement")).map(upgradeEngagement);
+  const live = all
+    .filter((engagement) => !engagement.deletedAt)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const kept = new Set(withoutDuplicates(live));
+  const now = new Date().toISOString();
+  const extra = live.filter((engagement) => !kept.has(engagement)).map((engagement) => ({ ...engagement, deletedAt: now, updatedAt: now }));
+  if (extra.length === 0) return all;
+  await writeMany("engagement", extra);
+  const deleted = new Map(extra.map((engagement) => [engagement.id, engagement]));
+  return all.map((engagement) => deleted.get(engagement.id) ?? engagement);
 }
 
 export async function listEngagements(): Promise<Engagement[]> {
@@ -154,8 +175,12 @@ export async function getEngagement(id: string): Promise<Engagement | null> {
 }
 
 export async function createEngagements(inputs: NewEngagement[]): Promise<Engagement[]> {
-  const now = new Date().toISOString();
-  const engagements = inputs.map((input) => ({ ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
+  const now = Date.now();
+  // A millisecond apart, so that entries added together keep the order they were written in.
+  const engagements = inputs.map((input, index) => {
+    const at = new Date(now + index).toISOString();
+    return { ...input, id: crypto.randomUUID(), createdAt: at, updatedAt: at };
+  });
   await writeMany("engagement", engagements);
   return engagements;
 }

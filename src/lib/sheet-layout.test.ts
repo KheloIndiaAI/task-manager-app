@@ -34,15 +34,34 @@ describe("fitSheet", () => {
     expect(new Set(sizes(sheet).map((size) => size.subject))).toEqual(new Set([11]));
   });
 
-  it("shrinks only the subjects and venues of later dates when that is enough", () => {
+  it("makes the text smaller from the bottom of the page up, only as far up as it needs to", () => {
     const sheet = fit(10, 2, "Review of the infrastructure and PPP proposals with the PMU team");
     const all = sizes(sheet);
     expect(height(sheet)).toBeLessThanOrEqual(ROOM);
-    expect(all[0]).toEqual({ subject: 11, venue: 10, time: 11 });
+    // The top of the page stays at full size, and the last day is the smallest.
+    expect(all.slice(0, 5).every((size) => size.subject === 11 && size.venue === 10 && size.time === 11)).toBe(true);
     expect(all[9].subject).toBeLessThan(11);
     expect(all[9].venue).toBeLessThan(10);
+    expect(all[9].time).toBeLessThan(11);
     expect(all.every((size, index) => index === 0 || size.subject <= all[index - 1].subject)).toBe(true);
-    expect(all.every((size) => size.time === 11)).toBe(true);
+  });
+
+  it("leaves today's blank lines in, and makes later days smaller for them", () => {
+    const entries = (perDay: number) =>
+      Array.from({ length: 6 * perDay }, (_, index): Engagement => ({
+        ...blankEngagement(`${SUBJECT} ${index}`),
+        id: String(index),
+        date: `2026-12-${String(3 + Math.floor(index / perDay)).padStart(2, "0")}`,
+        time: `${String(9 + (index % perDay)).padStart(2, "0")}:00 AM`,
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      }));
+    const sheet = fitSheet(sheetContent(entries(4), EMPTY_FORMAT, "2026-12-03", 0), measureByTable);
+    expect(sheet.days[0].lines.filter((line) => line.gap)).toHaveLength(3);
+    // The date on a line of its own, then an entry, a blank line, an entry and so on, all at full size.
+    expect(sheet.days[0].lines.map((line) => (line.gap ? "gap" : line.subject ? line.subject.base.fit : "date"))).toEqual(["date", 11, "gap", 11, "gap", 11, "gap", 11]);
+    expect(sheet.days.slice(1).every((day) => day.lines.every((line) => !line.gap))).toBe(true);
+    expect(height(sheet)).toBeLessThanOrEqual(ROOM);
   });
 
   it("shrinks everything when there is far too much, and still fits one page", () => {

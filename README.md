@@ -11,7 +11,21 @@ The app is one page: the sheet, with a panel to add from beside it (above it on 
    so it can be checked first.
 2. **Add to sheet.** The AI picks out each meeting, call or trip with its date, time and venue, and adds
    it to the sheet straight away. Undo takes it off again. Nothing else from the note is kept.
-3. **Edit.** Select any text on the sheet to change or format it. The sheet is fitted to one page.
+3. **Edit.** Select any text on the sheet to change or format it, including a date.
+
+What the sheet does on its own:
+
+- **Several days.** "26 to 30 Dec" is one entry, shown as 26.12.2026 (Sat) to 30.12.2026 (Wed). It stays
+  on the sheet until its last day is over. Typing a second date into a day's label does the same.
+- **Footer.** A line that starts with the word *Footer* goes into the grey box at the bottom, worded as
+  typed and without a date. Lines that start with a date, such as "22 Jan - Conclave", are set smaller
+  in blue, two to a row; other lines run across the box in black. "Footer" on a line of its own does
+  the same for the lines under it, up to an empty line.
+- **Today** has a blank line between its meetings. Other days don't.
+- **One page.** When everything doesn't fit, the text is made smaller from the bottom of the page up:
+  first the footer, then the last day, then the one above it, only as far up as needed.
+- **No repeats.** The same meeting (same days, time, subject and venue, whatever the capitals or
+  spacing) is added only once. Copies saved before this check are deleted, keeping the first.
 
 ## Stack
 

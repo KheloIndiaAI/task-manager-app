@@ -69,26 +69,35 @@ export const patchTaskSchema = z
 
 export const createEngagementSchema = z.object({
   date: dueDateSchema.optional(),
+  endDate: dueDateSchema.optional(),
   time: timeSchema.optional(),
   subject: subjectSchema,
   venue: venueSchema.optional(),
   tone: engagementToneSchema.optional(),
+  footer: z.boolean().optional(),
 });
 
 export const patchEngagementSchema = z
   .object({
     date: dueDateSchema,
+    endDate: dueDateSchema,
     time: timeSchema,
     subject: subjectSchema,
     venue: venueSchema,
     tone: engagementToneSchema,
+    footer: z.boolean(),
     format: formatSchema,
     deletedAt: z.null(),
   })
   .partial()
   .refine((patch) => Object.keys(patch).length > 0, { message: "no valid fields to update" });
 
-const sheetKeySchema = z.string().regex(/^(title|heading:[0-2]|unscheduled|day:\d{4}-\d{2}-\d{2})$/);
+const sheetKeySchema = z.string().regex(/^(title|heading:[0-2]|unscheduled|day:\d{4}-\d{2}-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)$/);
+/** A date, or "first..last" for a stretch of days. */
+const dayKeySchema = z.string().refine((key) => {
+  const [first, last, ...rest] = key.split("..");
+  return rest.length === 0 && isRealDate(first) && (last === undefined || (isRealDate(last) && last > first));
+}, "must be a date, or two joined by ..");
 
 export const sheetChangeSchema = z.object({
   entries: z
@@ -98,10 +107,12 @@ export const sheetChangeSchema = z.object({
         patch: z
           .object({
             date: dueDateSchema,
+            endDate: dueDateSchema,
             time: timeSchema,
             subject: subjectSchema,
             venue: venueSchema,
             tone: engagementToneSchema,
+            footer: z.boolean(),
             format: formatSchema,
             deletedAt: z.iso.datetime().nullable(),
           })
@@ -112,7 +123,7 @@ export const sheetChangeSchema = z.object({
   sheet: z
     .object({
       cells: z.record(sheetKeySchema, richTextSchema.nullable()),
-      fills: z.record(z.string().refine(isRealDate), colorSchema.nullable()),
+      fills: z.record(dayKeySchema, colorSchema.nullable()),
     })
     .partial()
     .optional(),

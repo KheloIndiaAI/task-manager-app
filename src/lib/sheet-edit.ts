@@ -1,8 +1,11 @@
 import { formatDay } from "./dates";
-import { parseTimeStart } from "./engagement-logic";
+import { dayKey, parseTimeStart } from "./engagement-logic";
 import {
+  dayLabel,
+  dayText,
   formatSheetDate,
   readSheetDate,
+  readSheetDates,
   SHEET,
   SHEET_DATE,
   SHEET_TITLE,
@@ -66,17 +69,26 @@ function trimStart(text: RichText): RichText {
   return tidy([{ ...first, runs }, ...rest]);
 }
 
-/** The date isn't decoration: it decides where entries go and when they drop off, so a new one moves them. */
-function editDate(day: SheetDay, text: RichText, format: SheetFormat, dates: string[]): EditResult {
+/**
+ * The date isn't decoration: it decides where entries go and when they drop off, so a new one moves them.
+ * Two dates make a stretch of days, such as 26.12.2026 to 30.12.2026, and taking one out makes it a single day again.
+ */
+function editDate(day: SheetDay, text: RichText, format: SheetFormat, keys: string[]): EditResult {
   const at = text.findIndex((line) => readSheetDate(lineText(line)));
-  if (at < 0) return { error: `Keep a date here, written like ${formatSheetDate(day.date)}. To remove the day, delete its rows.` };
-  const date = readSheetDate(lineText(text[at]))!;
-  const [first] = day.entries;
+  if (at < 0) {
+    return {
+      error: `Keep a date here, written like ${formatSheetDate(day.date)}, or two for a stretch of days. To remove the day, delete its rows.`,
+    };
+  }
+  const [first, second] = readSheetDates(text.slice(at).map(lineText).join(" "));
+  const [date, endDate]: [string, string | null] =
+    second && second !== first ? (second < first ? [second, first] : [first, second]) : [first, null];
+  const [entry] = day.entries;
   let label = text;
   let time: RichText | null = null;
 
   // "14.12.2026 (Mon)" with "10:00 AM" typed after or under it is how a time is added to the day's first entry.
-  if (!first.time) {
+  if (!entry.time && !endDate) {
     const written = lineText(text[at]);
     const weekday = written.match(WEEKDAY);
     const end = weekday ? weekday.index! + weekday[0].length : written.match(SHEET_DATE)!.index! + written.match(SHEET_DATE)![0].length;
@@ -87,36 +99,47 @@ function editDate(day: SheetDay, text: RichText, format: SheetFormat, dates: str
     }
   }
 
-  const moved = date !== day.date;
-  const weekday = `(${formatDay(date, { weekday: "short" })})`;
+  const moved = date !== day.date || endDate !== day.endDate;
   if (moved) {
+    // Each weekday written in the label follows its own date.
+    const weekdays = [date, endDate].flatMap((iso) => (iso ? [`(${formatDay(iso, { weekday: "short" })})`] : []));
+    let seen = 0;
     label = label.map((line) => ({
       ...line,
-      runs: line.runs.map((run) => ({ ...run, text: run.text.replace(WEEKDAY, weekday) })),
+      runs: line.runs.map((run) => ({
+        ...run,
+        text: run.text.replace(new RegExp(WEEKDAY, "gi"), (found) => weekdays[seen++] ?? found),
+      })),
     }));
   }
-  const saved = sameText(label, richText(formatSheetDate(date))) ? null : label;
+  const key = dayKey(date, endDate);
+  // The same words with no formatting of their own are the usual label, however the lines were broken.
+  const usual = sameText(label, dayText(date, endDate)) || (!hasFormatting(label) && plainText(label) === dayLabel(date, endDate));
+  const saved = usual ? null : label;
 
-  const entries = day.entries.map((entry) => {
-    const patch: Partial<NewEngagement> = moved ? { date } : {};
-    if (time && entry === first) {
+  const entries = day.entries.map((item) => {
+    const patch: Partial<NewEngagement> = {
+      ...(date !== day.date && { date }),
+      ...(endDate !== day.endDate && { endDate }),
+    };
+    if (time && item === entry) {
       const value = plainText(time);
       patch.time = value;
       patch.format = { time: formatFor(time, value, richText(value)) };
     }
-    return { id: entry.id, patch };
+    return { id: item.id, patch };
   });
   const change: SheetChange = { entries: entries.filter(({ patch }) => Object.keys(patch).length > 0) };
-  if (!moved) return { change: { ...change, sheet: { cells: { [`day:${date}`]: saved } } } };
+  if (!moved) return { change: { ...change, sheet: { cells: { [`day:${key}`]: saved } } } };
 
   // A day that is already on the sheet keeps its own look.
-  const joins = dates.includes(date);
+  const joins = keys.includes(key);
   change.sheet = {
-    cells: { [`day:${day.date}`]: null, ...(joins ? {} : { [`day:${date}`]: saved }) },
-    fills: { [day.date]: null, ...(joins ? {} : { [date]: format.fills[day.date] ?? null }) },
+    cells: { [`day:${day.key}`]: null, ...(joins ? {} : { [`day:${key}`]: saved }) },
+    fills: { [day.key]: null, ...(joins ? {} : { [key]: format.fills[day.key] ?? null }) },
   };
   const count = day.entries.length;
-  return { change, message: `Moved ${count} ${count === 1 ? "entry" : "entries"} to ${formatSheetDate(date)}` };
+  return { change, message: `Moved ${count} ${count === 1 ? "entry" : "entries"} to ${dayLabel(date, endDate)}` };
 }
 
 const DEFAULTS: Record<string, string> = {
@@ -129,8 +152,8 @@ const DEFAULTS: Record<string, string> = {
 export function editCell(key: string, typed: RichText, days: SheetDay[], format: SheetFormat): EditResult {
   const text = tidy(typed);
   if (cellEntries(key).length > 0) return editField(key, text);
-  const day = days.find(({ date }) => key === `day:${date}`);
-  if (day) return editDate(day, text, format, days.map(({ date }) => date));
+  const day = days.find((item) => key === `day:${item.key}`);
+  if (day) return editDate(day, text, format, days.map((item) => item.key));
   return { change: { entries: [], sheet: { cells: { [key]: sameText(text, richText(DEFAULTS[key] ?? "")) ? null : text } } } };
 }
 

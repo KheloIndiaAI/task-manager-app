@@ -77,12 +77,16 @@ export interface Suggestion {
 export interface Engagement {
   id: string;
   date: string | null; // YYYY-MM-DD, null while not yet scheduled
+  /** The last day of something that runs over several, such as "26 to 30 Dec"; null for a single day. */
+  endDate: string | null;
   time: string | null; // free text, e.g. "05:00 PM" or "10:00 AM - 12:00 PM"
   subject: string;
   venue: string;
   tone: EngagementTone;
   noteId: string | null;
   sourceQuote: string | null;
+  /** Typed after the word "Footer": shown, worded as given, in the grey box under the table. */
+  footer: boolean;
   /** How the fields above are laid out on the sheet. Ignored for a field whose words have since changed. */
   format?: EngagementFormat;
   deletedAt: string | null;
@@ -100,9 +104,9 @@ export type NewEngagement = Omit<Engagement, "id" | "createdAt" | "updatedAt">;
 
 /** Edits to the parts of the sheet that belong to no entry: its title, headings and dates. */
 export interface SheetFormat {
-  /** Keyed by "title", "heading:0" to "heading:2", "unscheduled" or "day:YYYY-MM-DD". */
+  /** Keyed by "title", "heading:0" to "heading:2", "unscheduled", "day:YYYY-MM-DD" or "day:YYYY-MM-DD..YYYY-MM-DD". */
   cells: Record<string, RichText>;
-  /** Row colours by date. */
+  /** Row colours by date, or by "YYYY-MM-DD..YYYY-MM-DD" for a stretch of days. */
   fills: Record<string, string>;
 }
 

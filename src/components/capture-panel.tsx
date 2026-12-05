@@ -98,11 +98,12 @@ export function CapturePanel() {
     setError("");
     setNotice("");
     try {
-      const added = await addFromText(text.trim());
-      if (added.length === 0) {
+      const { added, skipped } = await addFromText(text.trim());
+      if (added.length === 0 && skipped === 0) {
         setNotice("No meetings, calls or travel with a date were found in that, so nothing was added.");
         return;
       }
+      if (added.length === 0) setNotice("All of that is on the sheet already, so nothing new was added.");
       setText("");
       await Promise.all(heard.map((session) => discardRecording(session).catch(() => {})));
       setHeard([]);
@@ -146,7 +147,7 @@ export function CapturePanel() {
   return (
     <section
       aria-labelledby="capture-title"
-      className="no-print flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 min-[960px]:h-full min-[960px]:overflow-y-auto"
+      className="no-print flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 min-[960px]:max-h-[calc(100dvh-4rem)] min-[960px]:overflow-y-auto"
     >
       <h2 id="capture-title" className="font-semibold">
         Add to the sheet
@@ -194,7 +195,8 @@ export function CapturePanel() {
         rows={4}
         maxLength={60_000}
         value={text}
-        placeholder="Type or paste a note, such as: Meeting with ED Finance on 9 December at 4 PM, Shastri Bhawan."
+        aria-describedby="capture-tip"
+        placeholder={"Type or paste a note, such as:\nMeeting with ED Finance on 9 Dec at 4 PM, Shastri Bhawan\nStudy visit to Bengaluru, 26 to 30 Dec"}
         onChange={(event) => {
           setText(event.target.value);
           setNotice("");
@@ -205,8 +207,12 @@ export function CapturePanel() {
             void add();
           }
         }}
-        className={`${field} min-h-28 resize-y text-base leading-6 min-[960px]:min-h-40 min-[960px]:flex-1 min-[960px]:resize-none`}
+        className={`${field} min-h-28 resize-y text-base leading-6 min-[960px]:min-h-40 min-[960px]:text-[15px]`}
       />
+      <p id="capture-tip" className="-mt-1 text-xs leading-5 text-muted">
+        Start a line with <span className="font-semibold text-ink">Footer</span> to put it in the grey box at the bottom of the
+        sheet, worded as you type it.
+      </p>
       <button type="button" className={`${btn.primary} min-h-11`} disabled={!text.trim() || adding} onClick={() => void add()}>
         {adding ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="h-4 w-4" aria-hidden />}
         {adding ? "Adding…" : "Add to sheet"}
@@ -285,7 +291,10 @@ export function CapturePanel() {
         </div>
       ) : (
         // Side by side on a phone, so the sheet starts higher up; stacked beside the sheet on wide screens.
-        <div className="grid grid-cols-2 gap-2 min-[960px]:grid-cols-1 min-[960px]:gap-3">
+        <div className="grid grid-cols-2 gap-2 min-[960px]:grid-cols-1">
+          <p aria-hidden className="col-span-2 flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line max-[959px]:hidden min-[960px]:col-span-1">
+            or from audio
+          </p>
           <button type="button" className={`${btn.secondary} min-h-12 min-[960px]:min-h-11`} onClick={() => void begin()}>
             <Mic className="h-4 w-4" aria-hidden />
             <span>
@@ -301,7 +310,7 @@ export function CapturePanel() {
               upload(event.dataTransfer.files[0]);
             }}
             data-dragging={dragging || undefined}
-            className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong px-3 text-center text-sm font-medium transition-colors focus-within:border-accent hover:bg-raised data-dragging:border-accent data-dragging:bg-accent-soft min-[960px]:flex-col min-[960px]:gap-1 min-[960px]:rounded-xl min-[960px]:py-4"
+            className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong px-3 text-center text-sm font-medium transition-colors focus-within:border-accent hover:bg-raised data-dragging:border-accent data-dragging:bg-accent-soft min-[960px]:flex-col min-[960px]:gap-1 min-[960px]:rounded-xl min-[960px]:py-3"
           >
             <FileAudio className="h-4 w-4 shrink-0 text-accent-ink min-[960px]:h-6 min-[960px]:w-6" aria-hidden />
             <span className="min-[960px]:hidden">Upload</span>

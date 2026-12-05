@@ -1,6 +1,7 @@
 import {
   assembleSheet,
-  buildDay,
+  contentBox,
+  contentDay,
   FULL_SCALE,
   resolveCell,
   SHEET,
@@ -8,6 +9,7 @@ import {
   type EngagementSheet,
   type ResolvedRun,
   type Scale,
+  type SheetCell,
   type SheetContent,
   type SheetDay,
   type SheetScale,
@@ -118,7 +120,8 @@ export function layoutDay(day: SheetDay, measure: Measure): LaidDay {
       SHEET.columns[2] - SHEET.venueSide * 2,
       measure
     );
-    return { when, subject, venue, height: Math.max(textHeight(when), textHeight(subject)) };
+    const height = line.gap ? line.gap.fit * LINE_HEIGHT : Math.max(textHeight(when), textHeight(subject));
+    return { when, subject, venue, height };
   });
   day.lines.forEach((line, index) => {
     if (!line.venue) return;
@@ -150,38 +153,62 @@ export function layoutHead(sheet: EngagementSheet, measure: Measure): LaidHead {
   return { title, headings, headerHeight, gap, height: textHeight(title) + gap + headerHeight + RULE };
 }
 
+export type LaidBoxRow =
+  | { kind: "wide"; lines: LaidLine[]; height: number }
+  | { kind: "entry"; subject: LaidLine[]; venue: LaidLine[]; height: number }
+  | { kind: "notes"; cells: LaidLine[][]; widths: number[]; height: number };
+
 export interface LaidBox {
-  heading: LaidLine[];
-  rows: { subject: LaidLine[]; venue: LaidLine[]; height: number }[];
+  rows: LaidBoxRow[];
   top: number;
   height: number;
 }
 
-export function layoutBox(sheet: EngagementSheet, measure: Measure): LaidBox | null {
-  if (!sheet.box) return null;
+/** The width of the text in the grey box. */
+export const BOX_TEXT = SHEET.columns.reduce((sum, column) => sum + column, 0) - SHEET.cellLeft - SHEET.cellRight;
+
+/**
+ * How wide each of two footer notes side by side is. When both fit on one line they do, the second
+ * one against the right edge; otherwise a short one keeps its width and the other wraps in what is
+ * left, and two long ones get half each.
+ */
+export function noteWidths(cells: SheetCell[], measure: Measure): number[] {
+  if (cells.length < 2) return [BOX_TEXT];
+  const room = BOX_TEXT - SHEET.noteGap;
+  const [left, right] = cells.map((cell) => Math.max(0, ...layoutLines(resolveCell(cell), Infinity, measure).map((line) => line.width)));
+  if (left + right <= room || right <= room / 2) return [room - right, right];
+  if (left <= room / 2) return [left, room - left];
+  return [room / 2, room / 2];
+}
+
+export function layoutBox(box: EngagementSheet["box"], space: number, measure: Measure): LaidBox | null {
+  if (!box) return null;
   const [date, subject, venue] = SHEET.columns;
   const side = SHEET.cellLeft + SHEET.cellRight;
-  const heading = layoutLines(resolveCell(sheet.box.heading), date + subject + venue - side, measure);
-  const rows = sheet.box.rows.map((row) => {
+  const rows = box.rows.map((row): LaidBoxRow => {
+    if (row.kind === "wide") {
+      const lines = layoutLines(resolveCell(row.cell), BOX_TEXT, measure);
+      return { kind: "wide", lines, height: textHeight(lines) };
+    }
+    if (row.kind === "notes") {
+      const widths = noteWidths(row.cells, measure);
+      const cells = row.cells.map((cell, index) => layoutLines(resolveCell(cell), widths[index], measure));
+      return { kind: "notes", cells, widths, height: Math.max(...cells.map(textHeight)) };
+    }
     const left = layoutLines(resolveCell(row.subject), date + subject - side, measure);
     const right = layoutLines(resolveCell(row.venue), venue - SHEET.venueSide * 2, measure);
-    return { subject: left, venue: right, height: Math.max(textHeight(left), textHeight(right)) };
+    return { kind: "entry", subject: left, venue: right, height: Math.max(textHeight(left), textHeight(right)) };
   });
-  const top = SHEET.boxTop * sheet.scale.page.space + RULE;
-  const bottom = SHEET.boxBottom * sheet.scale.page.space;
-  return {
-    heading,
-    rows,
-    top,
-    height: top + bottom + textHeight(heading) + rows.reduce((sum, row) => sum + row.height, 0),
-  };
+  const top = SHEET.boxTop * space + RULE;
+  const bottom = SHEET.boxBottom * space;
+  return { rows, top, height: top + bottom + rows.reduce((sum, row) => sum + row.height, 0) };
 }
 
 export function sheetHeight(sheet: EngagementSheet, measure: Measure): number {
   return (
     layoutHead(sheet, measure).height +
     sheet.days.reduce((sum, day) => sum + layoutDay(day, measure).height, 0) +
-    (layoutBox(sheet, measure)?.height ?? 0)
+    (layoutBox(sheet.box, sheet.scale.box.space, measure)?.height ?? 0)
   );
 }
 
@@ -190,41 +217,34 @@ const SMALL = 8 / SHEET.entrySize;
 // What is left of that on a page so full that nothing else helps.
 const TINY = 0.5;
 const TIGHT = 0.5;
-const STEPS = 16;
+// Enough for a long sheet's text to be made smaller one day at a time.
+const STEPS = 64;
 
 /**
  * What to give up, in order, until everything fits. Each stage goes from 0 (the end of the stage
  * before it) to 1:
- * 1. the subjects and venues of later dates, the furthest ones most;
- * 2. their dates and times, and the space around every day;
- * 3. the nearer dates, until all are as small as the furthest;
- * 4. everything alike, along with sizes picked by hand.
+ * 1. the text from the bottom of the page up: first the box under the table, then the last day, then
+ *    the one above it, each down to SMALL before the next one starts, only as far up as needed;
+ * 2. the space around every day;
+ * 3. everything alike, along with sizes picked by hand.
  */
 function stages(days: number): ((amount: number) => SheetScale)[] {
-  const distance = (index: number) => (days > 1 ? Math.max(0, (index / (days - 1) - 0.2) / 0.8) : 0);
-  const far = (index: number, amount: number) => 1 - amount * (1 - SMALL) * distance(index);
-  const build = (day: (index: number) => Scale, page: Scale): SheetScale => ({
-    page,
-    days: Array.from({ length: days }, (_, index) => day(index)),
+  // The days are slots 0 to days - 1 from the top, and the box is the last one.
+  const slots = days + 1;
+  const shrunk = (slot: number, amount: number) => Math.min(1, Math.max(0, amount * slots - (slots - 1 - slot)));
+  const at = (size: number, space: number): Scale => ({ text: size, when: size, space, manual: 1 });
+  const sweep = (amount: number, space: number): SheetScale => ({
+    page: { ...FULL_SCALE, space },
+    days: Array.from({ length: days }, (_, index) => at(1 - shrunk(index, amount) * (1 - SMALL), space)),
+    box: at(1 - shrunk(days, amount) * (1 - SMALL), space),
   });
   return [
-    (amount) => build((index) => ({ ...FULL_SCALE, text: far(index, amount) }), FULL_SCALE),
-    (amount) => {
-      const space = 1 - amount * (1 - TIGHT);
-      return build((index) => ({ ...FULL_SCALE, text: far(index, 1), when: far(index, amount), space }), {
-        ...FULL_SCALE,
-        space,
-      });
-    },
-    (amount) => {
-      const near = 1 - amount * (1 - SMALL);
-      const at = (size: number): Scale => ({ text: size, when: size, space: TIGHT, manual: 1 });
-      return build((index) => at(Math.min(near, far(index, 1))), at(near));
-    },
+    (amount) => sweep(amount, 1),
+    (amount) => sweep(1, 1 - amount * (1 - TIGHT)),
     (amount) => {
       const rest = 1 - amount * (1 - TINY);
       const scale = { text: SMALL * rest, when: SMALL * rest, space: TIGHT * rest, manual: rest };
-      return build(() => scale, scale);
+      return { page: scale, days: Array.from({ length: days }, () => scale), box: scale };
     },
   ];
 }
@@ -238,11 +258,13 @@ const HALF_POINT = 0.5 / SHEET.entrySize;
  */
 function fillSpareRoom(sheet: EngagementSheet, measure: Measure): EngagementSheet {
   const { content } = sheet;
-  const scales = [...sheet.scale.days];
-  const heightOf = (index: number, scale: Scale) => {
-    const { date, entries } = content.days[index];
-    return layoutDay(buildDay(date, entries, content.format, scale), measure).height;
-  };
+  // The days from the top, then the box under them.
+  const scales = [...sheet.scale.days, sheet.scale.box];
+  const box = scales.length - 1;
+  const heightOf = (index: number, scale: Scale) =>
+    index === box
+      ? (layoutBox(contentBox(content, scale), scale.space, measure)?.height ?? 0)
+      : layoutDay(contentDay(content, index, scale), measure).height;
   const heights = scales.map((scale, index) => heightOf(index, scale));
   let spare = ROOM - sheetHeight(sheet, measure);
   for (let grew = true; grew; ) {
@@ -259,11 +281,13 @@ function fillSpareRoom(sheet: EngagementSheet, measure: Measure): EngagementShee
       grew = true;
     }
   }
-  const full = SHEET.titleGap + SHEET.headerHeight + SHEET.boxTop + SHEET.boxBottom + scales.length * (SHEET.cellTop + SHEET.cellBottom);
+  const days = scales.slice(0, box);
+  const full = SHEET.titleGap + SHEET.headerHeight + SHEET.boxTop + SHEET.boxBottom + days.length * (SHEET.cellTop + SHEET.cellBottom);
   const space = Math.min(1, sheet.scale.page.space + spare / full);
   return assembleSheet(content, {
     page: { ...sheet.scale.page, space },
-    days: scales.map((scale) => ({ ...scale, space })),
+    days: days.map((scale) => ({ ...scale, space })),
+    box: { ...scales[box], space },
   });
 }
 
@@ -298,4 +322,4 @@ export const isOverfull = (sheet: EngagementSheet, measure: Measure): boolean =>
 
 /** True when some text had to be made smaller than the sheet's normal size. */
 export const isShrunk = (sheet: EngagementSheet): boolean =>
-  [sheet.scale.page, ...sheet.scale.days].some((scale) => scale.text < 1 || scale.when < 1);
+  [sheet.scale.page, sheet.scale.box, ...sheet.scale.days].some((scale) => scale.text < 1 || scale.when < 1);

@@ -145,7 +145,7 @@ function splitToPage(measure: Measure, sheet: EngagementSheet, day: SheetDay, ro
   if (laid.height <= room || day.entries.length === 1) return [laid];
   const middle = Math.ceil(day.entries.length / 2);
   return [day.entries.slice(0, middle), day.entries.slice(middle)].flatMap((part) =>
-    splitToPage(measure, sheet, buildDay(day.date, part, sheet.content.format, day.scale), room)
+    splitToPage(measure, sheet, buildDay(day.date, part, sheet.content.format, day.scale, day.spaced), room)
   );
 }
 
@@ -217,7 +217,7 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
     y += day.height;
   }
 
-  const box = layoutBox(sheet, measure);
+  const box = layoutBox(sheet.box, sheet.scale.box.space, measure);
   if (box) {
     if (y + box.height > pageEnd && y > PAGE.top + head.height) {
       doc.addPage();
@@ -227,11 +227,15 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
     doc.rect(left, y, TOTAL, box.height).lineWidth(RULE).strokeColor(SHEET_COLOR.rowLine).stroke();
     const x = left + SHEET.cellLeft;
     let at = y + box.top;
-    draw(box.heading, x, at, TOTAL - SHEET.cellLeft - SHEET.cellRight);
-    at += textHeight(box.heading);
     for (const row of box.rows) {
-      draw(row.subject, x, at, edges[2] - x - SHEET.cellRight);
-      draw(row.venue, edges[2] + SHEET.venueSide, at, SHEET.columns[2] - SHEET.venueSide * 2);
+      if (row.kind === "wide") {
+        draw(row.lines, x, at, TOTAL - SHEET.cellLeft - SHEET.cellRight);
+      } else if (row.kind === "notes") {
+        row.cells.forEach((lines, index) => draw(lines, x + (index > 0 ? row.widths[0] + SHEET.noteGap : 0), at, row.widths[index]));
+      } else {
+        draw(row.subject, x, at, edges[2] - x - SHEET.cellRight);
+        draw(row.venue, edges[2] + SHEET.venueSide, at, SHEET.columns[2] - SHEET.venueSide * 2);
+      }
       at += row.height;
     }
   }

@@ -196,7 +196,7 @@ export function EngagementView() {
   const changeSelected = (change: (text: RichText) => RichText) => save(editCells(selected, change, sheet.days, sheetFormat));
   const entryId = openCell ? (cellEntries(openCell.key)[0] ?? null) : null;
   const dayOf = (cell: SheetCell) =>
-    sheet.days.find(({ date, entries }) => cell.key === `day:${date}` || entries.some((entry) => cellEntries(cell.key).includes(entry.id)));
+    sheet.days.find(({ key, entries }) => cell.key === `day:${key}` || entries.some((entry) => cellEntries(cell.key).includes(entry.id)));
   const days = [...new Set((openCell ? [openCell] : selected).map(dayOf).filter((day) => day !== undefined))];
   const entry = engagements.find((item) => item.id === entryId) ?? (openCell ? days[0]?.entries[0] : undefined) ?? null;
 
@@ -205,9 +205,9 @@ export function EngagementView() {
   const addRow = async () => {
     flushSync(commit);
     if (!latest.current.entry) return;
-    const { date, time } = latest.current.entry;
-    // With the same time it lands right under this row, whatever else the day holds.
-    const added = await addEngagement({ date, time, subject: "New engagement" });
+    const { date, endDate, time, footer } = latest.current.entry;
+    // With the same time it lands right under this row, whatever else the day holds. A footer line gets another footer line.
+    const added = await addEngagement({ date, endDate, time, footer, subject: "New engagement" });
     if (added) openAt(`subject:${added.id}`, "all");
   };
 
@@ -369,9 +369,10 @@ export function EngagementView() {
 
   return (
     // Phones: title, then the panel to add from, then the sheet. Wide screens: the sheet on the left
-    // and the panel on the right, staying in view while the sheet scrolls.
+    // across about 70% of the width, drawn as large as that allows, and the panel on the right,
+    // staying in view while the sheet scrolls.
     <div
-      className={`${sheetFonts} mx-auto flex max-w-[735px] flex-col gap-4 min-[960px]:grid min-[960px]:max-w-none min-[960px]:grid-cols-[minmax(0,735px)_minmax(260px,1fr)] min-[960px]:gap-x-6`}
+      className={`${sheetFonts} mx-auto flex max-w-[735px] flex-col gap-4 min-[960px]:grid min-[960px]:max-w-none min-[960px]:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] min-[960px]:gap-x-6`}
     >
       <header className="no-print flex flex-wrap items-center justify-between gap-3 min-[960px]:col-start-1 min-[960px]:row-start-1">
         <h1 className="text-2xl font-semibold tracking-tight">Engagement</h1>
@@ -423,19 +424,18 @@ export function EngagementView() {
         </div>
       </header>
 
-      <div
-        className="no-print min-[960px]:sticky min-[960px]:top-8 min-[960px]:col-start-2 min-[960px]:row-span-2 min-[960px]:row-start-1 min-[960px]:h-[calc(100dvh-4rem)] min-[960px]:self-start"
-      >
+      <div className="no-print min-[960px]:sticky min-[960px]:top-8 min-[960px]:col-start-2 min-[960px]:row-span-2 min-[960px]:row-start-1 min-[960px]:self-start">
         <CapturePanel />
       </div>
 
-      <div className="min-w-0 min-[960px]:col-start-1 min-[960px]:row-start-2">
+      {/* The sheet is drawn to the width of this column: see .sheet-paper in globals.css. */}
+      <div className="sheet-column min-w-0 min-[960px]:col-start-1 min-[960px]:row-start-2">
         {engagements.length === 0 ? (
           <Empty title="No engagements yet">
             <p>
               Type, record or upload a note with the panel <span className="min-[960px]:hidden">above</span>
               <span className="hidden min-[960px]:inline">on the right</span> — meetings, calls and travel are picked out and
-              added here.
+              added here. Start a line with Footer to put it in the grey box at the bottom.
             </p>
           </Empty>
         ) : (
@@ -453,7 +453,7 @@ export function EngagementView() {
               }
               onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
               onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
-              onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.date, color])) } })}
+              onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.key, color])) } })}
               onSelectAll={selectAll}
               onAddRow={() => void addRow()}
               onDetails={() => {
@@ -490,7 +490,7 @@ export function EngagementView() {
               {isOverfull(sheet, measureByTable)
                 ? "There is too much here for one page, even at the smallest size."
                 : isShrunk(sheet)
-                  ? "Text is made smaller on the printed page, later dates first, so that everything fits on one page."
+                  ? "Text is made smaller on the printed page, from the bottom up, so that everything fits on one page."
                   : "Everything fits on one page at full size."}
             </p>
           </div>
@@ -514,7 +514,7 @@ export function EngagementView() {
 
 /** Newest first. Read only, apart from the details of each entry. */
 function PastSheet({ past, onOpen }: { past: Engagement[]; onOpen: (entry: Engagement) => void }) {
-  const sheet = assembleSheet({ days: groupByDate(past).reverse(), unscheduled: [], format: EMPTY_FORMAT });
+  const sheet = assembleSheet({ days: groupByDate(past).reverse(), unscheduled: [], footer: [], format: EMPTY_FORMAT, today: null });
   const draw = (cell: SheetCell, className = "") => {
     const entry = past.find((item) => cell.key === `subject:${item.id}`);
     const text = <SheetText text={cell.text} base={cell.base} />;

@@ -49,6 +49,22 @@ describe("parseExtraction engagements", () => {
     expect(result?.engagements[0]).toMatchObject({ subject: "Review meeting", venue: "VC", tone: "flag" });
   });
 
+  it("reads a stretch of days, and a footer line without a date", () => {
+    const result = parseExtraction(
+      withEngagements([
+        { subject: "Study visit", venue: "Bengaluru", date: "2026-12-26", endDate: "2026-12-30", time: null, tone: "travel", footer: false },
+        { subject: "Visit", date: "2026-12-26", endDate: "2026-12-20" },
+        { subject: "Meeting to be scheduled with J&K Secy", venue: "Srinagar", date: "2026-12-26", time: "4 PM", footer: true },
+      ]),
+      transcript
+    );
+    expect(result?.engagements.map(({ date, endDate, time, venue, footer }) => ({ date, endDate, time, venue, footer }))).toEqual([
+      { date: "2026-12-26", endDate: "2026-12-30", time: null, venue: "Bengaluru", footer: false },
+      { date: "2026-12-26", endDate: null, time: null, venue: "", footer: false },
+      { date: null, endDate: null, time: null, venue: "", footer: true },
+    ]);
+  });
+
   it("defaults to an empty list when missing, not a failure", () => {
     expect(parseExtraction(reply([]), transcript)?.engagements).toEqual([]);
   });

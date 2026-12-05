@@ -6,19 +6,31 @@ import {
   Packer,
   Paragraph,
   ShadingType,
+  Tab,
   Table,
   TableCell,
   TableLayoutType,
   TableRow,
+  TabStopType,
   TextRun,
   VerticalAlignTable,
   VerticalMergeType,
   WidthType,
   type IBorderOptions,
 } from "docx";
-import { resolveCell, SHEET, SHEET_COLOR, whenRuns, type EngagementSheet, type SheetCell, type SheetDay } from "./engagement-sheet";
+import {
+  resolveCell,
+  SHEET,
+  SHEET_COLOR,
+  whenRuns,
+  type EngagementSheet,
+  type ResolvedRun,
+  type SheetCell,
+  type SheetDay,
+} from "./engagement-sheet";
 
 const PAGE = { width: 11906, height: 16838, marginX: 813, marginY: 720 };
+const TOTAL = SHEET.columns.reduce((sum, column) => sum + column, 0);
 const twips = (points: number) => Math.round(points * 20);
 const hex = (color: string) => color.slice(1);
 
@@ -49,6 +61,21 @@ interface Spacing {
   after?: number;
 }
 
+const textRuns = (runs: ResolvedRun[]) =>
+  runs.map(
+    (run) =>
+      new TextRun({
+        text: run.text,
+        color: hex(run.color),
+        bold: run.bold,
+        italics: run.italic,
+        underline: run.underline ? {} : undefined,
+        shading: run.highlight ? shading(run.highlight) : undefined,
+        font: run.font,
+        size: run.size * 2,
+      })
+  );
+
 /** One paragraph for every line the text was typed on, and at least one, which Word needs in each cell. */
 function paragraphs(lines: ReturnType<typeof resolveCell>, emptySize: number, spacing: Spacing = {}): Paragraph[] {
   const all = lines.length > 0 ? lines : [{ align: "left" as const, runs: [], emptySize }];
@@ -62,19 +89,7 @@ function paragraphs(lines: ReturnType<typeof resolveCell>, emptySize: number, sp
           after: index === all.length - 1 ? twips(spacing.after ?? 0) : 0,
         },
         run: { size: (runs.at(-1)?.size ?? size) * 2 },
-        children: runs.map(
-          (run) =>
-            new TextRun({
-              text: run.text,
-              color: hex(run.color),
-              bold: run.bold,
-              italics: run.italic,
-              underline: run.underline ? {} : undefined,
-              shading: run.highlight ? shading(run.highlight) : undefined,
-              font: run.font,
-              size: run.size * 2,
-            })
-        ),
+        children: textRuns(runs),
       })
   );
 }
@@ -133,7 +148,8 @@ function dayRows(day: SheetDay): TableRow[] {
           ...cell,
           width: width(1),
           borders: { ...borders, right: VENUE_LINE },
-          children: item.subject ? cellParagraphs(item.subject, spaced) : paragraphs([], small, spaced),
+          // The blank line between two of today's entries is an empty line of the size of their text.
+          children: item.subject ? cellParagraphs(item.subject, spaced) : paragraphs([], item.gap?.fit ?? small, spaced),
         }),
         new TableCell({
           ...cell,
@@ -154,50 +170,70 @@ function dayRows(day: SheetDay): TableRow[] {
   });
 }
 
+/**
+ * Two footer notes share a line, the second one at a tab against the right edge, the way it is done by
+ * hand in Word. Ones typed on several lines go one under the other instead.
+ */
+function noteParagraphs(cells: SheetCell[], spacing: Spacing): Paragraph[] {
+  const [left, right] = cells.map(resolveCell);
+  if (!right || left.length !== 1 || right.length !== 1) {
+    return paragraphs([...left, ...(right ?? [])], cells[0].base.fit, spacing);
+  }
+  return [
+    new Paragraph({
+      keepNext: spacing.keepNext,
+      spacing: { before: twips(spacing.before ?? 0), after: twips(spacing.after ?? 0) },
+      tabStops: [{ type: TabStopType.RIGHT, position: twips(TOTAL - SHEET.cellLeft - SHEET.cellRight) }],
+      run: { size: cells[0].base.fit * 2 },
+      children: [...textRuns(left[0].runs), new TextRun({ children: [new Tab()] }), ...textRuns(right[0].runs)],
+    }),
+  ];
+}
+
+/** Footer lines, entries waiting for a date and footer notes, in a grey box under the table. */
 function boxRows({ box, scale }: EngagementSheet): TableRow[] {
   if (!box) return [];
   const cell = { shading: shading(SHEET_COLOR.box) };
-  const after = SHEET.boxBottom * scale.page.space;
-  return [
-    new TableRow({
-      cantSplit: true,
-      children: [
-        new TableCell({
-          ...cell,
-          columnSpan: 3,
-          width: width(0, 1, 2),
-          margins: TEXT_SIDES,
-          borders: { top: ROW_LINE, left: ROW_LINE, right: ROW_LINE, bottom: NONE },
-          children: cellParagraphs(box.heading, { keepNext: true, before: SHEET.boxTop * scale.page.space }),
-        }),
-      ],
-    }),
-    ...box.rows.map((row, index) => {
-      const last = index === box.rows.length - 1;
-      const bottom = last ? ROW_LINE : NONE;
-      const spaced = { keepNext: !last, after: last ? after : 0 };
-      return new TableRow({
-        cantSplit: true,
-        children: [
-          new TableCell({
-            ...cell,
-            columnSpan: 2,
-            width: width(0, 1),
-            margins: TEXT_SIDES,
-            borders: { top: NONE, left: ROW_LINE, right: NONE, bottom },
-            children: cellParagraphs(row.subject, spaced),
-          }),
-          new TableCell({
-            ...cell,
-            width: width(2),
-            margins: VENUE_SIDES,
-            borders: { top: NONE, left: NONE, right: ROW_LINE, bottom },
-            children: cellParagraphs(row.venue, spaced),
-          }),
-        ],
-      });
-    }),
-  ];
+  const last = box.rows.length - 1;
+  return box.rows.map((row, index) => {
+    const spaced = {
+      keepNext: index < last,
+      before: index === 0 ? SHEET.boxTop * scale.box.space : 0,
+      after: index === last ? SHEET.boxBottom * scale.box.space : 0,
+    };
+    const borders = (left: boolean, right: boolean) => ({
+      top: index === 0 ? ROW_LINE : NONE,
+      bottom: index === last ? ROW_LINE : NONE,
+      left: left ? ROW_LINE : NONE,
+      right: right ? ROW_LINE : NONE,
+    });
+    const across = (children: Paragraph[]) => [
+      new TableCell({ ...cell, columnSpan: 3, width: width(0, 1, 2), margins: TEXT_SIDES, borders: borders(true, true), children }),
+    ];
+    const children =
+      row.kind === "wide"
+        ? across(cellParagraphs(row.cell, spaced))
+        : row.kind === "notes"
+          ? across(noteParagraphs(row.cells, spaced))
+          : [
+              new TableCell({
+                ...cell,
+                columnSpan: 2,
+                width: width(0, 1),
+                margins: TEXT_SIDES,
+                borders: borders(true, false),
+                children: cellParagraphs(row.subject, spaced),
+              }),
+              new TableCell({
+                ...cell,
+                width: width(2),
+                margins: VENUE_SIDES,
+                borders: borders(false, true),
+                children: cellParagraphs(row.venue, spaced),
+              }),
+            ];
+    return new TableRow({ cantSplit: true, children });
+  });
 }
 
 export async function engagementDocx(sheet: EngagementSheet): Promise<Uint8Array<ArrayBuffer>> {

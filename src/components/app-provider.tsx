@@ -39,7 +39,8 @@ interface AppState {
   restoreTask: (id: string) => Promise<void>;
   purgeTask: (id: string) => Promise<void>;
   /** Adds what the AI finds in the text to the sheet. Throws with a message to show when it can't. */
-  addFromText: (text: string) => Promise<Engagement[]>;
+  /** Also says how many were left out because they were on the sheet already. */
+  addFromText: (text: string) => Promise<{ added: Engagement[]; skipped: number }>;
   addEngagement: (input: Partial<NewEngagement> & { subject: string }) => Promise<Engagement | null>;
   deleteEngagement: (engagement: Engagement) => void;
   sheetFormat: SheetFormat;
@@ -319,7 +320,9 @@ export function AppProvider({
         }
       },
       addFromText: async (text: string) => {
-        const { engagements } = await api<{ engagements: Engagement[] }>("/api/engagements/extract", "POST", { text });
+        const { engagements, skipped } = await api<{ engagements: Engagement[]; skipped: number }>("/api/engagements/extract", "POST", {
+          text,
+        });
         if (engagements.length > 0) {
           latestEngagements.current = [...latestEngagements.current, ...engagements];
           setAllEngagements(latestEngagements.current);
@@ -328,9 +331,12 @@ export function AppProvider({
           });
           remember({ undo: set(new Date().toISOString()), redo: set(null) });
           const count = engagements.length;
-          show(`Added ${count} ${count === 1 ? "entry" : "entries"} to the sheet`, () => saveSheet(set(new Date().toISOString())));
+          const already = skipped > 0 ? `. ${skipped} already on it ${skipped === 1 ? "was" : "were"} left out` : "";
+          show(`Added ${count} ${count === 1 ? "entry" : "entries"} to the sheet${already}`, () =>
+            saveSheet(set(new Date().toISOString()))
+          );
         }
-        return engagements;
+        return { added: engagements, skipped };
       },
       addEngagement: async (input: Partial<NewEngagement> & { subject: string }) => {
         try {

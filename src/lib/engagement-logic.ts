@@ -3,12 +3,14 @@ import type { Engagement, NewEngagement, SheetChange, SheetFormat, SheetPatch } 
 export function blankEngagement(subject: string): NewEngagement {
   return {
     date: null,
+    endDate: null,
     time: null,
     subject,
     venue: "",
     tone: "normal",
     noteId: null,
     sourceQuote: null,
+    footer: false,
     deletedAt: null,
   };
 }
@@ -34,21 +36,60 @@ export function parseTimeStart(raw: string | null): number | null {
 /**
  * True once the entry's date (and, when readable, its start time) is behind the given moment.
  * An unscheduled entry (no date) is never past, and an unreadable time keeps it for the whole day.
+ * Something that runs over several days stays until the last of them is over.
  */
-export function isPast(entry: Pick<Engagement, "date" | "time">, today: string, minutesNow: number): boolean {
+export function isPast(
+  entry: Pick<Engagement, "date" | "time"> & { endDate?: string | null },
+  today: string,
+  minutesNow: number
+): boolean {
   if (!entry.date) return false;
+  if (entry.endDate) return entry.endDate < today;
   if (entry.date < today) return true;
   if (entry.date > today) return false;
   const start = parseTimeStart(entry.time);
   return start !== null && start < minutesNow;
 }
 
-/** By date, then by time. Within a day, no time at all comes first and one that can't be read comes last. */
+/**
+ * By date, then by time. A stretch of days comes after the single day it starts on. Within a day, no
+ * time at all comes first and one that can't be read comes last.
+ */
 export function compareEngagements(a: Engagement, b: Engagement): number {
   const date = (a.date ?? "9999-99-99").localeCompare(b.date ?? "9999-99-99");
   if (date !== 0) return date;
+  const end = (a.endDate ?? "").localeCompare(b.endDate ?? "");
+  if (end !== 0) return end;
   const place = ({ time }: Engagement) => (time ? (parseTimeStart(time) ?? 1440) : -1);
   return place(a) - place(b) || a.createdAt.localeCompare(b.createdAt);
+}
+
+/** What a day's label and colour are saved under: its date, or "first..last" for a stretch of days. */
+export const dayKey = (date: string, endDate: string | null | undefined): string => (endDate ? `${date}..${endDate}` : date);
+
+const words = (text: string | null | undefined) => (text ?? "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+
+/** "4 PM", "4:00 p.m." and "04:00 PM" are the same time. */
+const clock = (time: string | null) =>
+  (time ?? "")
+    .toLowerCase()
+    .replace(/[\s.]+/g, "")
+    .replace(/:00(?!\d)/g, "")
+    .replace(/(^|\D)0(\d)/g, "$1$2");
+
+/** Entries with the same key are the same meeting: same day or days, time, subject and venue, whatever the spacing or capitals. */
+export const duplicateKey = (entry: Pick<Engagement, "footer" | "date" | "endDate" | "time" | "subject" | "venue">): string =>
+  [entry.footer ? "footer" : "", entry.date ?? "", entry.endDate ?? "", clock(entry.time), words(entry.subject), words(entry.venue)].join("|");
+
+/** Keeps the first of each meeting that is listed more than once. */
+export function withoutDuplicates<T extends Engagement>(entries: T[]): T[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    const key = duplicateKey(entry);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 // ---- Edits to the sheet ----

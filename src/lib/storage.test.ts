@@ -6,6 +6,7 @@ import {
   deletePushSubscriptionByEndpoint,
   getEngagement,
   getTask,
+  listAllEngagements,
   listAllTasks,
   listEngagements,
   listPushSubscriptions,
@@ -20,6 +21,17 @@ import { blankTask } from "./task-logic";
 import type { Task } from "./types";
 
 // These run against the in-memory store, because tests have no Redis settings.
+
+describe("engagements saved twice", () => {
+  it("are deleted when listed, keeping the first, so one can be restored", async () => {
+    const meeting = { ...blankEngagement("Meeting with ED Finance"), date: "2027-01-05", time: "04:00 PM", venue: "Shastri Bhawan" };
+    const [first, second, other] = await createEngagements([meeting, { ...meeting, time: "4 PM" }, { ...meeting, venue: "VC" }]);
+    const all = await listAllEngagements();
+    const state = (id: string) => Boolean(all.find((item) => item.id === id)?.deletedAt);
+    expect([state(first.id), state(second.id), state(other.id)]).toEqual([false, true, false]);
+    expect((await listEngagements()).filter((item) => item.subject === meeting.subject)).toHaveLength(2);
+  });
+});
 
 describe("tasks", () => {
   it("creates, lists, updates and purges", async () => {

@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SHEET, SHEET_COLOR, type EngagementSheet, type SheetCell, type SheetDay } from "@/lib/engagement-sheet";
+import { noteWidths } from "@/lib/sheet-layout";
+import { measureByTable } from "@/lib/sheet-measure";
 
 const columnLine = `1px solid ${SHEET_COLOR.columnLine}`;
 const rowLine = `1px solid ${SHEET_COLOR.rowLine}`;
@@ -20,7 +22,7 @@ const TOUCH = "max-sm:pb-3";
 function DayRows({ day, firstRow, draw }: { day: SheetDay; firstRow: number; draw: DrawCell }) {
   return (
     <tbody className="break-inside-avoid" style={{ background: day.fill, ...fitSpace(day.scale.space) }}>
-      {day.lines.map(({ id, date, time, subject, venue }, index) => {
+      {day.lines.map(({ id, date, time, subject, venue, gap }, index) => {
         const isFirst = index === 0;
         const isLast = index === day.lines.length - 1;
         const edge: CSSProperties = {
@@ -46,11 +48,17 @@ function DayRows({ day, firstRow, draw }: { day: SheetDay; firstRow: number; dra
                   {draw(time, "min-w-[1em] flex-1")}
                 </div>
               ) : (
-                draw((date ?? time)!)
+                (date ?? time) && draw((date ?? time)!)
               )}
             </td>
             <td {...at} data-col={1} data-cell={(subject ?? next?.subject)?.key} style={{ ...edge, ...textSides }}>
               {subject && draw(subject, TOUCH)}
+              {/* The blank line between two of today's entries. */}
+              {gap && (
+                <div aria-hidden style={{ "--full": gap.size, "--fit": gap.fit } as CSSProperties}>
+                  <br />
+                </div>
+              )}
             </td>
             {venue && (
               <td
@@ -80,28 +88,50 @@ function DayRows({ day, firstRow, draw }: { day: SheetDay; firstRow: number; dra
 }
 
 function BoxRows({ box, space, firstRow, draw }: { box: NonNullable<EngagementSheet["box"]>; space: number; firstRow: number; draw: DrawCell }) {
+  const last = box.rows.length - 1;
   return (
     <tbody className="break-inside-avoid" style={{ background: SHEET_COLOR.box, border: rowLine, ...fitSpace(space) }}>
-      <tr>
-        <td
-          colSpan={3}
-          data-row={firstRow}
-          data-col={0}
-          data-cell={box.heading.key}
-          style={{ ...textSides, paddingTop: spaced(SHEET.boxTop) }}
-        >
-          {draw(box.heading)}
-        </td>
-      </tr>
-      {box.rows.map(({ id, subject, venue }, index) => {
-        const paddingBottom = index === box.rows.length - 1 ? spaced(SHEET.boxBottom) : 0;
+      {box.rows.map((row, index) => {
+        const edge: CSSProperties = {
+          paddingTop: index === 0 ? spaced(SHEET.boxTop) : 0,
+          paddingBottom: index === last ? spaced(SHEET.boxBottom) : 0,
+        };
+        const at = { "data-row": firstRow + index };
+        if (row.kind === "entry") {
+          return (
+            <tr key={row.id} className="align-top">
+              <td colSpan={2} {...at} data-col={1} data-cell={row.subject.key} style={{ ...textSides, ...edge }}>
+                {draw(row.subject, TOUCH)}
+              </td>
+              <td {...at} data-col={2} data-cell={row.venue.key} style={{ ...venueSides, ...edge }}>
+                {draw(row.venue)}
+              </td>
+            </tr>
+          );
+        }
+        if (row.kind === "notes") {
+          return (
+            <tr key={row.id} className="align-top">
+              <td colSpan={3} {...at} data-col={0} style={{ ...textSides, ...edge }}>
+                <div
+                  className="grid"
+                  style={{
+                    gridTemplateColumns: noteWidths(row.cells, measureByTable)
+                      .map((width) => `minmax(0, ${width}fr)`)
+                      .join(" "),
+                    columnGap: points(SHEET.noteGap),
+                  }}
+                >
+                  {row.cells.map((cell) => draw(cell, TOUCH))}
+                </div>
+              </td>
+            </tr>
+          );
+        }
         return (
-          <tr key={id} className="align-top">
-            <td colSpan={2} data-row={firstRow + 1 + index} data-col={1} data-cell={subject.key} style={{ ...textSides, paddingBottom }}>
-              {draw(subject, TOUCH)}
-            </td>
-            <td data-row={firstRow + 1 + index} data-col={2} data-cell={venue.key} style={{ ...venueSides, paddingBottom }}>
-              {draw(venue)}
+          <tr key={row.id} className="align-top">
+            <td colSpan={3} {...at} data-col={0} data-cell={row.cell.key} style={{ ...textSides, ...edge }}>
+              {draw(row.cell, TOUCH)}
             </td>
           </tr>
         );
@@ -131,9 +161,9 @@ export function SheetTable({ sheet, draw }: { sheet: EngagementSheet; draw: Draw
         </tr>
       </thead>
       {sheet.days.map((day, index) => (
-        <DayRows key={day.date} day={day} firstRow={firstRows[index]} draw={draw} />
+        <DayRows key={day.key} day={day} firstRow={firstRows[index]} draw={draw} />
       ))}
-      {sheet.box && <BoxRows box={sheet.box} space={page.space} firstRow={dayRows} draw={draw} />}
+      {sheet.box && <BoxRows box={sheet.box} space={sheet.scale.box.space} firstRow={dayRows} draw={draw} />}
     </table>
   );
 }
@@ -148,7 +178,12 @@ export function sheetGrid(sheet: EngagementSheet): SheetCell[][][] {
       return [list(line.date, line.time), list(line.subject), list(venue)];
     });
   });
-  if (!sheet.box) return days;
-  const { heading, rows } = sheet.box;
-  return [...days, [[heading], [heading], [heading]], ...rows.map(({ subject, venue }) => [[subject], [subject], [venue]])];
+  const box = (sheet.box?.rows ?? []).map((row) =>
+    row.kind === "entry"
+      ? [[row.subject], [row.subject], [row.venue]]
+      : row.kind === "notes"
+        ? [row.cells, row.cells, row.cells]
+        : [[row.cell], [row.cell], [row.cell]]
+  );
+  return [...days, ...box];
 }
