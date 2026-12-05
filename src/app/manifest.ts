@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Engage",
     short_name: "Engage",
-    description: "Record a note, review the tasks it contains, and work through them.",
+    description: "Keep the engagement schedule: type, record or upload a note and its meetings are added to the sheet.",
     lang: "en",
     // The id stays "/" so phones keep treating this as the app they already installed.
     start_url: "/engagement",
@@ -19,10 +19,9 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
     ],
-    // Shown on a long press of the app icon.
+    // Shown on a long press of the app icon. Opens the sheet ready to type.
     shortcuts: [
-      { name: "New note", url: "/engagement?capture=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Engagement", url: "/engagement", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Add to the sheet", url: "/engagement?capture=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
   };
 }

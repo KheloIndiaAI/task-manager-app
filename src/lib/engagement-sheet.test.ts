@@ -150,7 +150,8 @@ describe("exports", () => {
     expect(await pages([entry("2026-12-04", "10:00 AM", "x".repeat(200), "y".repeat(200))])).toBe(1);
     // Past what any readable size can hold, it goes on to more pages rather than losing rows.
     expect(await pages(Array.from({ length: 300 }, () => entry("2026-12-04", "10:00 AM", long)))).toBeGreaterThan(1);
-  });
+    // Several whole PDFs, so it needs longer than the default when the image tests run alongside.
+  }, 30_000);
 });
 
 function readZipEntry(zip: Buffer, name: string): string {

@@ -1,6 +1,6 @@
-// Only the static offline page is stored. Tasks and notes are never cached, so nothing
+// Only the static offline page is stored. The schedule is never cached, so nothing
 // private stays on the device after logging out. Change the name when offline.html changes.
-const CACHE = "offline-v2";
+const CACHE = "offline-v3";
 const OFFLINE_PAGE = "/offline.html";
 
 self.addEventListener("install", (event) => {

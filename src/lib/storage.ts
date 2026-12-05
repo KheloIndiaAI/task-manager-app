@@ -5,7 +5,6 @@ import type {
   Engagement,
   NewEngagement,
   NewTask,
-  Note,
   PushSubscriptionRecord,
   SheetChange,
   SheetFormat,
@@ -32,10 +31,9 @@ const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_U
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const redis = redisUrl && redisToken ? new Redis({ url: redisUrl, token: redisToken }) : null;
 
-type Kind = "task" | "note" | "push" | "engagement" | "sheet";
+type Kind = "task" | "push" | "engagement" | "sheet";
 type Records = {
   task: Task;
-  note: Note;
   push: PushSubscriptionRecord;
   engagement: Engagement;
   sheet: SheetFormat & { id: string };
@@ -45,7 +43,6 @@ type MemStore = { [K in Kind]: Map<string, Records[K]> };
 const globalForMem = globalThis as unknown as { __taskManagerStore?: MemStore };
 const mem: MemStore = (globalForMem.__taskManagerStore ??= {
   task: new Map(),
-  note: new Map(),
   push: new Map(),
   engagement: new Map(),
   sheet: new Map(),
@@ -98,17 +95,6 @@ function upgradeTask(raw: Task & { urgency?: Urgency }): Task {
     ...rest,
     statedUrgency: raw.statedUrgency ?? (raw.noteId && urgency ? urgency : "low"),
     completedAt: raw.completedAt ?? (raw.status === "done" ? raw.updatedAt : null),
-  };
-}
-
-function upgradeNote(raw: Note): Note {
-  return {
-    ...raw,
-    suggestions: raw.suggestions ?? [],
-    taskIds: raw.taskIds ?? [],
-    engagementIds: raw.engagementIds ?? [],
-    status: raw.status ?? "sorted",
-    error: raw.error ?? null,
   };
 }
 
@@ -203,35 +189,6 @@ export async function saveSheetChange(change: SheetChange): Promise<void> {
     ...change.entries.map(({ id, patch }) => updateEngagement(id, patch)),
     change.sheet && updateSheetFormat(change.sheet),
   ]);
-}
-
-// ---- Notes ----
-
-export async function listNotes(): Promise<Note[]> {
-  return (await readAll("note")).map(upgradeNote).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-export async function getNote(id: string): Promise<Note | null> {
-  const note = await readOne("note", id);
-  return note ? upgradeNote(note) : null;
-}
-
-export async function createNote(input: Omit<Note, "id" | "createdAt">): Promise<Note> {
-  const note: Note = { ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-  await writeMany("note", [note]);
-  return note;
-}
-
-export async function updateNote(id: string, patch: Partial<Omit<Note, "id" | "createdAt">>): Promise<Note | null> {
-  const existing = await getNote(id);
-  if (!existing) return null;
-  const updated = { ...existing, ...patch };
-  await writeMany("note", [updated]);
-  return updated;
-}
-
-export async function deleteNote(id: string): Promise<boolean> {
-  return remove("note", id);
 }
 
 // ---- Push subscriptions ----

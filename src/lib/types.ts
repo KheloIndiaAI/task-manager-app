@@ -5,8 +5,6 @@ export type Priority = Level;
 export type Urgency = Level;
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type Repeat = "daily" | "weekly" | "monthly";
-export type NoteSource = "live" | "upload" | "typed";
-export type NoteStatus = "plain" | "review" | "sorted" | "failed";
 export type EngagementTone = "normal" | "flag" | "travel" | "social";
 
 export const LEVELS: Level[] = ["critical", "high", "medium", "low"];
@@ -73,19 +71,6 @@ export interface Suggestion {
   owners: string[];
   sourceQuote: string | null;
   reason: string | null;
-}
-
-export interface Note {
-  id: string;
-  transcript: string;
-  summary: string;
-  source: NoteSource;
-  status: NoteStatus;
-  error: string | null;
-  suggestions: Suggestion[];
-  taskIds: string[];
-  engagementIds: string[];
-  createdAt: string;
 }
 
 /** A calendar entry: a meeting, call, event or trip with a time and a place, not an action item. */

@@ -6,21 +6,12 @@
     <title>Offline - Engage</title>
     <style>
       :root {
-        color-scheme: light dark;
+        color-scheme: light;
         --page: #f5f6fa;
         --ink: #171923;
         --muted: #565d73;
         --accent: #4f46e5;
         --on-accent: #fff;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --page: #111219;
-          --ink: #eef0f7;
-          --muted: #a9afc4;
-          --accent: #8b85ff;
-          --on-accent: #111219;
-        }
       }
       body {
         display: grid;
@@ -70,7 +61,7 @@
       />
     </svg>
     <h1>You're offline</h1>
-    <p>Your tasks and notes are safe. This page reloads when you're back online.</p>
+    <p>Your schedule is safe. This page reloads when you're back online.</p>
     <button type="button" onclick="location.reload()">Try again</button>
     <script>
       addEventListener("online", () => location.reload());

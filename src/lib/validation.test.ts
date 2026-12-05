@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  captureSchema,
   createEngagementSchema,
-  createNoteSchema,
   createTaskSchema,
   formatZodError,
   patchEngagementSchema,
   patchTaskSchema,
-  reviewNoteSchema,
 } from "./validation";
 
 describe("createTaskSchema", () => {
@@ -37,22 +36,14 @@ describe("patchTaskSchema", () => {
   });
 });
 
-describe("notes", () => {
-  it("defaults to a typed note that looks for tasks", () => {
-    expect(createNoteSchema.parse({ transcript: "call" })).toEqual({
-      transcript: "call",
-      source: "typed",
-      findTasks: true,
-    });
+describe("captureSchema", () => {
+  it("trims the text", () => {
+    expect(captureSchema.parse({ text: "  Meeting at 4 PM " })).toEqual({ text: "Meeting at 4 PM" });
   });
 
-  it("rejects an empty or oversized note", () => {
-    expect(createNoteSchema.safeParse({ transcript: " " }).success).toBe(false);
-    expect(createNoteSchema.safeParse({ transcript: "x".repeat(60_001) }).success).toBe(false);
-  });
-
-  it("allows accepting nothing", () => {
-    expect(reviewNoteSchema.safeParse({ accepted: [] }).success).toBe(true);
+  it("rejects empty or oversized text", () => {
+    expect(captureSchema.safeParse({ text: " " }).success).toBe(false);
+    expect(captureSchema.safeParse({ text: "x".repeat(60_001) }).success).toBe(false);
   });
 });
 

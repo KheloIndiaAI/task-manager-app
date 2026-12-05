@@ -5,21 +5,42 @@ interface InstallPromptEvent extends Event {
 
 export type InstallState = "installed" | "ready" | "ios" | "manual";
 
+// Set once the app has been installed on this device, so the offer to install is not made again.
+const INSTALLED = "engage-installed";
+
 let promptEvent: InstallPromptEvent | null = null;
-let installedNow = false;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
-// The browser may offer installing before Settings is opened, so the offer is kept here.
+function remember(installed: boolean): void {
+  try {
+    if (installed) localStorage.setItem(INSTALLED, "1");
+    else localStorage.removeItem(INSTALLED);
+  } catch {
+    // Private browsing can refuse storage; the offer then simply comes back next time.
+  }
+}
+
+function remembered(): boolean {
+  try {
+    return localStorage.getItem(INSTALLED) === "1";
+  } catch {
+    return false;
+  }
+}
+
+// The browser may offer installing as soon as the page loads, before anything asks, so the offer is kept here.
 if (typeof window !== "undefined") {
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     promptEvent = event as InstallPromptEvent;
+    // Chrome only offers this when the app is not installed, so it was removed since.
+    remember(false);
     notify();
   });
   window.addEventListener("appinstalled", () => {
     promptEvent = null;
-    installedNow = true;
+    remember(true);
     notify();
   });
 }
@@ -29,8 +50,14 @@ export function isIOS(): boolean {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
 
+/** True when running as the installed app rather than in a browser tab. */
+function isStandalone(): boolean {
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return iosStandalone || window.matchMedia("(display-mode: standalone)").matches;
+}
+
 export function installState(): InstallState {
-  if (installedNow || window.matchMedia("(display-mode: standalone)").matches) return "installed";
+  if (isStandalone() || remembered()) return "installed";
   if (promptEvent) return "ready";
   return isIOS() ? "ios" : "manual";
 }
@@ -44,6 +71,15 @@ export async function promptInstall(): Promise<void> {
   const event = promptEvent;
   promptEvent = null; // Each offer can be used once.
   await event?.prompt();
+  notify();
+}
+
+/**
+ * Safari never says whether the app was added to the Home Screen, so the person says so,
+ * and the instructions are not shown on this device again.
+ */
+export function markInstalled(): void {
+  remember(true);
   notify();
 }
 

@@ -118,25 +118,9 @@ export const sheetChangeSchema = z.object({
     .optional(),
 });
 
-export const createNoteSchema = z.object({
-  transcript: z.string().trim().min(1, "the note is empty").max(60_000, "the note is over 60,000 characters"),
-  source: z.enum(["live", "upload", "typed"]).default("typed"),
-  findTasks: z.boolean().default(true),
-});
-
-export const reviewNoteSchema = z.object({
-  accepted: z
-    .array(
-      z.object({
-        id: z.string(),
-        title: titleSchema,
-        dueDate: dueDateSchema,
-        priority: levelSchema,
-        urgency: levelSchema,
-        owners: ownersSchema,
-      })
-    )
-    .max(100),
+/** Text to read for meetings, calls and travel: typed, pasted or heard in a recording. */
+export const captureSchema = z.object({
+  text: z.string().trim().min(1, "there is nothing to read").max(60_000, "that is over 60,000 characters"),
 });
 
 export const pushSubscriptionSchema = z.object({

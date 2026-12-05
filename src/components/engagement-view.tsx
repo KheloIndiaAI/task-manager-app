@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
-import { FileText, History, ImageDown, Mic, Printer } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { FileText, History, ImageDown, LogOut, Printer } from "lucide-react";
 import { nowMinutes, todayISO } from "@/lib/dates";
 import { applyToEngagements, compareEngagements, isPast } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
@@ -13,6 +14,7 @@ import { fitSheet, isOverfull, isShrunk } from "@/lib/sheet-layout";
 import { measureByTable } from "@/lib/sheet-measure";
 import type { Engagement, SheetChange } from "@/lib/types";
 import { useApp } from "./app-provider";
+import { CapturePanel } from "./capture-panel";
 import { EngagementDetails } from "./engagement-details";
 import {
   alignSelection,
@@ -75,7 +77,7 @@ export function EngagementView() {
   const {
     engagements,
     sheetFormat,
-    setCaptureOpen,
+    authEnabled,
     addEngagement,
     deleteEngagement,
     saveSheet,
@@ -88,6 +90,7 @@ export function EngagementView() {
     notify,
   } = useApp();
   const clock = useClock();
+  const router = useRouter();
   // Rows must not drop off the sheet while someone is typing in them.
   const [frozen, setFrozen] = useState<Moment | null>(null);
   const { today, minutesNow } = frozen ?? clock;
@@ -365,8 +368,12 @@ export function EngagementView() {
     );
 
   return (
-    <div className={sheetFonts}>
-      <header className="no-print mx-auto mb-5 flex max-w-[735px] flex-wrap items-center justify-between gap-3">
+    // Phones: title, then the panel to add from, then the sheet. Wide screens: the sheet on the left
+    // and the panel on the right, staying in view while the sheet scrolls.
+    <div
+      className={`${sheetFonts} mx-auto flex max-w-[735px] flex-col gap-4 min-[960px]:grid min-[960px]:max-w-none min-[960px]:grid-cols-[minmax(0,735px)_minmax(260px,1fr)] min-[960px]:gap-x-6`}
+    >
+      <header className="no-print flex flex-wrap items-center justify-between gap-3 min-[960px]:col-start-1 min-[960px]:row-start-1">
         <h1 className="text-2xl font-semibold tracking-tight">Engagement</h1>
         <div className="flex flex-wrap gap-2">
           {!isEmpty && (
@@ -398,83 +405,107 @@ export function EngagementView() {
               </button>
             </>
           )}
-          <button type="button" className={`${btn.primary} max-sm:px-2.5`} onClick={() => setCaptureOpen(true)}>
-            <Mic className="h-4 w-4" aria-hidden /> Add
-          </button>
+          {authEnabled && (
+            <button
+              type="button"
+              className={`${btn.icon} -mr-2`}
+              aria-label="Log out"
+              title="Log out"
+              onClick={async () => {
+                await fetch("/api/logout", { method: "POST" }).catch(() => {});
+                router.replace("/login");
+                router.refresh();
+              }}
+            >
+              <LogOut className="h-4.5 w-4.5" aria-hidden />
+            </button>
+          )}
         </div>
       </header>
 
-      {engagements.length === 0 ? (
-        <Empty title="No engagements yet">
-          <p>Tap Add to record, upload or type a note — meetings, calls and travel are picked out and added here automatically.</p>
-        </Empty>
-      ) : (
-        <div ref={workspace}>
-          <SheetToolbar
-            look={look}
-            fill={days[0]?.fill ?? null}
-            canUndo={canUndoSheet || Boolean(openCell && editor?.can().undo())}
-            canRedo={canRedoSheet || Boolean(openCell && editor?.can().redo())}
-            hasRow={Boolean(entry)}
-            onUndo={undo}
-            onRedo={redo}
-            onStyle={(patch) =>
-              openCell && editor ? styleSelection(editor, patch) : changeSelected((text) => restyle(text, withDefaults(patch)))
-            }
-            onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
-            onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
-            onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.date, color])) } })}
-            onSelectAll={selectAll}
-            onAddRow={() => void addRow()}
-            onDetails={() => {
-              close();
-              setDetailsId(entry?.id ?? null);
-            }}
-            onDeleteRow={() => {
-              setOpen(null);
-              setEditor(null);
-              setFrozen(null);
-              if (entry) deleteEngagement(entry);
-            }}
-            status={status}
-          />
-          <div
-            id="engagement-sheet"
-            className="sheet-paper mx-auto max-w-[735px] bg-white p-1.5 pb-3 text-black sm:p-6"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onClick={onClick}
-            onKeyDown={onKeyDown}
-          >
-            <div data-cell={sheet.title.key} className="sheet-title">
-              {draw(sheet.title)}
-            </div>
-            {isEmpty ? (
-              <p className="py-6 text-center text-sm">Nothing left upcoming. Past entries are below.</p>
-            ) : (
-              <SheetTable sheet={sheet} draw={draw} />
-            )}
-          </div>
-          <p className="no-print mx-auto mt-2 max-w-[735px] text-sm text-muted">
-            Select any text to edit it. Enter starts a new line and Tab goes to the next cell. Drag across cells to format them together.{" "}
-            {isOverfull(sheet, measureByTable)
-              ? "There is too much here for one page, even at the smallest size."
-              : isShrunk(sheet)
-                ? "Text is made smaller on the printed page, later dates first, so that everything fits on one page."
-                : "Everything fits on one page at full size."}
-          </p>
-        </div>
-      )}
+      <div
+        className="no-print min-[960px]:sticky min-[960px]:top-8 min-[960px]:col-start-2 min-[960px]:row-span-2 min-[960px]:row-start-1 min-[960px]:h-[calc(100dvh-4rem)] min-[960px]:self-start"
+      >
+        <CapturePanel />
+      </div>
 
-      {past.length > 0 && (
-        <div className="no-print mx-auto mt-4 max-w-[735px]">
-          <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
-            <History className="h-4 w-4" aria-hidden />
-            {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
-          </button>
-          {showPast && <PastSheet past={past} onOpen={(entry) => setDetailsId(entry.id)} />}
-        </div>
-      )}
+      <div className="min-w-0 min-[960px]:col-start-1 min-[960px]:row-start-2">
+        {engagements.length === 0 ? (
+          <Empty title="No engagements yet">
+            <p>
+              Type, record or upload a note with the panel <span className="min-[960px]:hidden">above</span>
+              <span className="hidden min-[960px]:inline">on the right</span> — meetings, calls and travel are picked out and
+              added here.
+            </p>
+          </Empty>
+        ) : (
+          <div ref={workspace}>
+            <SheetToolbar
+              look={look}
+              fill={days[0]?.fill ?? null}
+              canUndo={canUndoSheet || Boolean(openCell && editor?.can().undo())}
+              canRedo={canRedoSheet || Boolean(openCell && editor?.can().redo())}
+              hasRow={Boolean(entry)}
+              onUndo={undo}
+              onRedo={redo}
+              onStyle={(patch) =>
+                openCell && editor ? styleSelection(editor, patch) : changeSelected((text) => restyle(text, withDefaults(patch)))
+              }
+              onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
+              onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
+              onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.date, color])) } })}
+              onSelectAll={selectAll}
+              onAddRow={() => void addRow()}
+              onDetails={() => {
+                close();
+                setDetailsId(entry?.id ?? null);
+              }}
+              onDeleteRow={() => {
+                setOpen(null);
+                setEditor(null);
+                setFrozen(null);
+                if (entry) deleteEngagement(entry);
+              }}
+              status={status}
+            />
+            <div
+              id="engagement-sheet"
+              className="sheet-paper bg-white p-1.5 pb-3 text-black sm:p-6"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onClick={onClick}
+              onKeyDown={onKeyDown}
+            >
+              <div data-cell={sheet.title.key} className="sheet-title">
+                {draw(sheet.title)}
+              </div>
+              {isEmpty ? (
+                <p className="py-6 text-center text-sm">Nothing left upcoming. Past entries are below.</p>
+              ) : (
+                <SheetTable sheet={sheet} draw={draw} />
+              )}
+            </div>
+            <p className="no-print mt-2 text-sm text-muted">
+              Select any text to edit it. Enter starts a new line and Tab goes to the next cell. Drag across cells to format them together.{" "}
+              {isOverfull(sheet, measureByTable)
+                ? "There is too much here for one page, even at the smallest size."
+                : isShrunk(sheet)
+                  ? "Text is made smaller on the printed page, later dates first, so that everything fits on one page."
+                  : "Everything fits on one page at full size."}
+            </p>
+          </div>
+        )}
+
+        {past.length > 0 && (
+          <div className="no-print mt-4">
+            <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
+              <History className="h-4 w-4" aria-hidden />
+              {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
+            </button>
+            {showPast && <PastSheet past={past} onOpen={(entry) => setDetailsId(entry.id)} />}
+          </div>
+        )}
+      </div>
 
       {details && <EngagementDetails key={details.id} entry={details} onClose={() => setDetailsId(null)} />}
     </div>

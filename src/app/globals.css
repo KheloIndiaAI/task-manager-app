@@ -24,30 +24,6 @@
   --c-good-soft: #e3f5ea;
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --c-page: #111219;
-  --c-surface: #1a1c26;
-  --c-raised: #252835;
-  --c-line: #313546;
-  --c-line-strong: #767d97;
-  --c-ink: #eef0f7;
-  --c-muted: #a9afc4;
-  --c-accent: #8b85ff;
-  --c-accent-hover: #a09bff;
-  --c-accent-soft: #2b2a52;
-  --c-accent-ink: #bcb8ff;
-  --c-on-accent: #111219;
-  --c-danger: #ff9a9a;
-  --c-danger-soft: #43202a;
-  --c-warn: #fbc46d;
-  --c-warn-soft: #3f2f1a;
-  --c-info: #93bbff;
-  --c-info-soft: #1f2f52;
-  --c-good: #7bdca0;
-  --c-good-soft: #1b3a2a;
-}
-
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --color-page: var(--c-page);
@@ -224,8 +200,7 @@ dialog.sheet[open] {
   .no-print {
     display: none !important;
   }
-  :root,
-  :root[data-theme="dark"] {
+  :root {
     color-scheme: light;
     --c-page: #ffffff;
     --c-surface: #ffffff;

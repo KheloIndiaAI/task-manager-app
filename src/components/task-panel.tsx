@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
 import { Quote, Trash2 } from "lucide-react";
 import { formatTimestamp } from "@/lib/format";
 import { urgencyOf } from "@/lib/task-logic";
@@ -171,13 +170,6 @@ export function TaskPanel({ task, onClose }: { task: Task; onClose: () => void }
               </p>
             )}
             {task.reason && <p className="mt-1 text-muted">Why this priority: {task.reason}</p>}
-            <Link
-              href={`/notes#note-${task.noteId}`}
-              onClick={onClose}
-              className="mt-2 inline-block font-medium text-accent-ink underline underline-offset-4"
-            >
-              Open the note
-            </Link>
           </div>
         )}
 

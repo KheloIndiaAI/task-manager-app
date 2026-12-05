@@ -1,37 +1,37 @@
-# Task Manager
+# Engage
 
-A personal task manager that turns voice and typed notes into tasks. You check the
-suggested tasks before they are added.
+Keeps an engagement schedule: meetings, calls and travel, laid out as a one-page sheet in the office
+format, ready to print or download as PDF, Word or a 4K image.
 
 ## How it works
 
-1. **Capture.** Record, upload audio or type a note. You can also type a single task, such as
-   `Send budget tomorrow !high @Asha every week`.
-2. **Review.** The AI summarises the note and suggests tasks with a priority, urgency, due date and
-   owner, along with the words each one came from. Nothing is added until you accept it.
-3. **Do.** Tasks move through To do, In progress and Done. Completing a repeating task creates the next one.
-4. **Look back.** Finished tasks stay in the history and can be reopened. Deleted tasks can be restored for 30 days.
+The app is one page: the sheet, with a panel to add from beside it (above it on a phone).
 
-The screens are Engagement (the schedule sheet, where the app opens), Notes, Enhance and Settings.
-
-**Urgency** is worked out each time a task is shown, so it rises as the due date gets closer.
-Time pressure you mention ("ASAP") also counts, and you can set urgency yourself.
+1. **Add.** Type or paste a note, record one, or drop in an audio file. What is heard fills the text box
+   so it can be checked first.
+2. **Add to sheet.** The AI picks out each meeting, call or trip with its date, time and venue, and adds
+   it to the sheet straight away. Undo takes it off again. Nothing else from the note is kept.
+3. **Edit.** Select any text on the sheet to change or format it. The sheet is fitted to one page.
 
 ## Stack
 
 - Next.js (App Router) on Vercel
-- [Groq](https://console.groq.com) free API: `whisper-large-v3-turbo` for speech, `openai/gpt-oss-120b` for finding tasks
+- [Groq](https://console.groq.com) free API: `whisper-large-v3-turbo` for speech, `openai/gpt-oss-120b` for picking out engagements
 - Upstash Redis for storage, or memory only if it isn't set up
 - Web Push with a daily Vercel Cron job for reminders
 - Vitest, with GitHub Actions running lint, tests and build
 
 ## Install it as an app
 
-- **Android, Chrome, Edge:** Settings > Install the app, or the browser's own install option.
-- **iPhone, iPad:** in Safari, Share > Add to Home Screen. Reminders there only work from the installed app.
+On a phone or tablet, a pop-up offers to install the app. It isn't shown on a computer, where the browser's
+own install option is in the address bar.
 
-Long-pressing the icon on Android offers "New note". With no connection the app shows an offline page. It
-doesn't work offline: tasks and notes are never cached on the device. When `public/offline.html` changes,
+- **Android, Chrome, Edge:** the pop-up's Install button.
+- **iPhone, iPad:** the pop-up explains Share > Add to Home Screen, since Safari has no install button.
+
+Once the app is installed the pop-up isn't shown again on that device. "Not now" hides it until the tab is
+closed. Long-pressing the icon on Android offers "Add to the sheet". With no connection the app shows an
+offline page. It doesn't work offline: the schedule is never cached on the device. When `public/offline.html` changes,
 change the cache name in `public/sw.js` too.
 
 ## Setup
@@ -70,8 +70,9 @@ npm run build
 - **Recording** stops at 30 minutes. Uploads can be up to 90 minutes or 150MB. Anything over 4MB is
   converted and sent in parts, because Vercel limits request size.
 - **Audio isn't stored on the server.** A recording in progress is kept on the device and removed once the
-  note is saved or discarded. Audio and note text are sent to Groq for processing.
-- **Reminders** are one message a day, around 08:30 IST (`0 3 * * *` in `vercel.json`). Vercel's Hobby
-  plan allows one cron run a day, and the time isn't exact.
-- **Groq's free plan** has rate limits. If one is reached, the note is kept and you can try again.
+  text is on the sheet or the recording is discarded. Audio and note text are sent to Groq for processing.
+- **Reminders** of tasks that are due come once a day, around 08:30 IST (`0 3 * * *` in `vercel.json`),
+  only on devices where they were turned on before Settings was removed. Vercel's Hobby plan allows one
+  cron run a day, and the time isn't exact.
+- **Groq's free plan** has rate limits. If one is reached, the text stays in the box and you can try again.
 - The microphone and push reminders need HTTPS or `localhost`.

@@ -1,16 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { blankEngagement } from "./engagement-logic";
 import {
   createEngagements,
-  createNote,
   createTasks,
-  deleteNote,
   deletePushSubscriptionByEndpoint,
   getEngagement,
   getTask,
   listAllTasks,
   listEngagements,
-  listNotes,
   listPushSubscriptions,
   listTasks,
   purgeEngagement,
@@ -20,7 +17,7 @@ import {
   updateTask,
 } from "./storage";
 import { blankTask } from "./task-logic";
-import type { Note, Task } from "./types";
+import type { Task } from "./types";
 
 // These run against the in-memory store, because tests have no Redis settings.
 
@@ -64,31 +61,6 @@ describe("tasks", () => {
       repeat: null,
       deletedAt: null,
     });
-  });
-});
-
-describe("notes", () => {
-  const note: Omit<Note, "id" | "createdAt"> = {
-    transcript: "x",
-    summary: "",
-    source: "typed",
-    status: "plain",
-    error: null,
-    suggestions: [],
-    taskIds: [],
-    engagementIds: [],
-  };
-
-  it("lists newest first", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-    const older = await createNote(note);
-    vi.setSystemTime(new Date("2026-01-01T00:00:01Z"));
-    const newer = await createNote(note);
-    vi.useRealTimers();
-    expect((await listNotes()).map((item) => item.id)).toEqual([newer.id, older.id]);
-    expect(await deleteNote(older.id)).toBe(true);
-    expect(await deleteNote(older.id)).toBe(false);
   });
 });
 
