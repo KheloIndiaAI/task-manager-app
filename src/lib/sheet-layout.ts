@@ -23,7 +23,7 @@ export const LINE_HEIGHT = 1.2207;
 export const RULE = 0.75;
 
 // Word and the browser's own print layout round a little differently from the sums here.
-const SLACK = 12;
+const SLACK = 20;
 
 export interface Face {
   font: SheetFont;
@@ -258,6 +258,9 @@ function stages(days: number): ((amount: number) => SheetScale)[] {
 }
 
 const ROOM = PAGE.height - PAGE.top - PAGE.bottom - SLACK;
+// A printout is laid out by the browser, which matches these sums closely, so it can come closer to the end.
+const PRINT_SLACK = 12;
+const PRINT_ROOM = PAGE.height - PAGE.top - PAGE.bottom - PRINT_SLACK;
 const HALF_POINT = 0.5 / SHEET.entrySize;
 
 /**
@@ -324,7 +327,7 @@ function furthest(
 }
 
 /** A sheet with room to spare takes up the page: first with larger text, then with taller days. */
-function fillPage(content: SheetContent, measure: Measure, fits: (sheet: EngagementSheet) => boolean): EngagementSheet {
+function fillPage(content: SheetContent, fits: (sheet: EngagementSheet) => boolean): EngagementSheet {
   const sized = (size: number, space: number): EngagementSheet => {
     // Sizes picked by hand stay as picked, so the toolbar's number is the size on the sheet.
     const scale: Scale = { text: size, when: size, space, manual: 1 };
@@ -337,12 +340,17 @@ function fillPage(content: SheetContent, measure: Measure, fits: (sheet: Engagem
   return furthest((amount) => sized(size, 1 + amount * (ROOMIEST - 1)), fits, STEPS * 64);
 }
 
-/** Makes the whole sheet take up one page: larger text when there is little on it, smaller when there is a lot. */
-export function fitSheet(content: SheetContent, measure: Measure): EngagementSheet {
+/**
+ * Keeps the text as large as it can be with the whole sheet on one page. Only with `fill`, which is
+ * for printing from the browser, a sheet with room to spare is also enlarged to take up the page.
+ */
+export function fitSheet(content: SheetContent, measure: Measure, { fill = false }: { fill?: boolean } = {}): EngagementSheet {
   const fits = (sheet: EngagementSheet) => sheetHeight(sheet, measure) <= ROOM;
   const full = assembleSheet(content);
-  if (content.days.length === 0 && !full.box) return full;
-  if (fits(full)) return fillPage(content, measure, fits);
+  if (fits(full)) {
+    if (!fill || (content.days.length === 0 && !full.box)) return full;
+    return fillPage(content, (sheet) => sheetHeight(sheet, measure) <= PRINT_ROOM);
+  }
 
   const all = stages(content.days.length);
   for (const stage of all) {

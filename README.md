@@ -22,11 +22,11 @@ What the sheet does on its own:
   in blue, two to a row; other lines run across the box in black. "Footer" on a line of its own does
   the same for the lines under it, up to an empty line.
 - **Today** has a blank line between its meetings. Other days don't.
-- **One A4 page, filled.** With room to spare, the text is made larger (the date column widening with
-  it), and then the days taller, until the sheet reaches the bottom. When everything doesn't fit, the
-  text is made smaller from the bottom of the page up: first the footer, then the last day, then the one
-  above it, only as far up as needed.
-- **Clean printouts.** The page is printed without the browser's date, title, link and page number.
+- **One page.** When everything doesn't fit, the text is made smaller from the bottom of the page up:
+  first the footer, then the last day, then the one above it, only as far up as needed.
+- **Printing.** The Print button (or Ctrl+P) prints an A4 page without the browser's date, title, link
+  and page number, and with room to spare the sheet is enlarged to fill the page: larger text, the date
+  column widening with it, then taller days. The PDF, Word and image downloads aren't enlarged.
 - **No repeats.** The same meeting (same days, time, subject and venue, whatever the capitals or
   spacing) is added only once. Copies saved before this check are deleted, keeping the first.
 

@@ -103,9 +103,11 @@ export function EngagementView() {
   const workspace = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; spot: Spot | null; ranging: boolean } | null>(null);
 
+  // Only while printing, the sheet is enlarged to take up the whole page. Downloads and the screen keep the usual sizes.
+  const [printing, setPrinting] = useState(false);
   const sheet = useMemo(
-    () => fitSheet(sheetContent(engagements, sheetFormat, today, minutesNow), measureByTable),
-    [engagements, sheetFormat, today, minutesNow]
+    () => fitSheet(sheetContent(engagements, sheetFormat, today, minutesNow), measureByTable, { fill: printing }),
+    [engagements, sheetFormat, today, minutesNow, printing]
   );
   const grid = useMemo(() => sheetGrid(sheet), [sheet]);
   const order = useMemo(() => [...new Set([sheet.title, ...sheet.headings, ...grid.flat(2)])], [sheet, grid]);
@@ -240,6 +242,18 @@ export function EngagementView() {
   useLayoutEffect(() => {
     latest.current = { commit, close, undo, redo, selectAll, selected, entry, isActive: Boolean(open || range) };
   });
+
+  useEffect(() => {
+    // The print button and Ctrl+P both come through here. The page must be drawn again before it is printed.
+    const onBeforePrint = () => flushSync(() => setPrinting(true));
+    const onAfterPrint = () => setPrinting(false);
+    window.addEventListener("beforeprint", onBeforePrint);
+    window.addEventListener("afterprint", onAfterPrint);
+    return () => {
+      window.removeEventListener("beforeprint", onBeforePrint);
+      window.removeEventListener("afterprint", onAfterPrint);
+    };
+  }, []);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -507,7 +521,7 @@ export function EngagementView() {
                 ? "There is too much here for one page, even at the smallest size."
                 : isShrunk(sheet)
                   ? "Text is made smaller on the printed page, from the bottom up, so that everything fits on one page."
-                  : "The sheet is sized to fill one page."}
+                  : "Everything fits on one page at full size."}
             </p>
           </div>
         )}
