@@ -4,8 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useRouter } from "next/navigation";
-import { FileText, History, ImageDown, LogOut, Printer } from "lucide-react";
-import { nowMinutes, todayISO } from "@/lib/dates";
+import { FileText, History, ImageDown, LogOut, Printer, X } from "lucide-react";
+import { todayISO } from "@/lib/dates";
 import { applyToEngagements, compareEngagements, isPast } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
 import { clearFormatting, plainText, realign, resize, restyle, sameText, tidy, withDefaults, type RichText } from "@/lib/rich-text";
@@ -33,20 +33,15 @@ import { baseStyle, SheetText } from "./sheet-text";
 import { SheetToolbar } from "./sheet-toolbar";
 import { btn, Empty } from "./ui";
 
-interface Moment {
-  today: string;
-  minutesNow: number;
-}
-
-/** Re-renders once a minute, in the app's time zone, so past entries drop off on their own. */
-function useClock(): Moment {
+/** Today in the app's time zone, looked at once a minute, so that yesterday's entries drop off on their own. */
+function useToday(): string {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setTick((value) => value + 1), 60_000);
     return () => clearInterval(timer);
   }, []);
   void tick;
-  return { today: todayISO(), minutesNow: nowMinutes() };
+  return todayISO();
 }
 
 interface Spot {
@@ -80,7 +75,7 @@ export function EngagementView() {
     sheetFormat,
     authEnabled,
     addEngagement,
-    deleteEngagement,
+    deleteEngagements,
     saveSheet,
     saveState,
     flushSheet,
@@ -90,11 +85,11 @@ export function EngagementView() {
     redoSheet,
     notify,
   } = useApp();
-  const clock = useClock();
+  const clock = useToday();
   const router = useRouter();
   // Rows must not drop off the sheet while someone is typing in them.
-  const [frozen, setFrozen] = useState<Moment | null>(null);
-  const { today, minutesNow } = frozen ?? clock;
+  const [frozen, setFrozen] = useState<string | null>(null);
+  const today = frozen ?? clock;
   const [open, setOpen] = useState<{ key: string; start: CursorStart } | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [range, setRange] = useState<Range | null>(null);
@@ -106,12 +101,12 @@ export function EngagementView() {
   // Only while printing, the sheet is enlarged to take up the whole page. Downloads and the screen keep the usual sizes.
   const [printing, setPrinting] = useState(false);
   const sheet = useMemo(
-    () => fitSheet(sheetContent(engagements, sheetFormat, today, minutesNow), measureByTable, { fill: printing }),
-    [engagements, sheetFormat, today, minutesNow, printing]
+    () => fitSheet(sheetContent(engagements, sheetFormat, today), measureByTable, { fill: printing }),
+    [engagements, sheetFormat, today, printing]
   );
   const grid = useMemo(() => sheetGrid(sheet), [sheet]);
   const order = useMemo(() => [...new Set([sheet.title, ...sheet.headings, ...grid.flat(2)])], [sheet, grid]);
-  const past = engagements.filter((entry) => isPast(entry, today, minutesNow)).sort(compareEngagements);
+  const past = engagements.filter((entry) => isPast(entry, today)).sort(compareEngagements);
   const details = engagements.find((item) => item.id === detailsId);
   const isEmpty = sheet.days.length === 0 && !sheet.box;
 
@@ -145,10 +140,10 @@ export function EngagementView() {
 
   const save = (change: SheetChange, message?: string) => {
     const now = applyToEngagements(engagements, change);
-    const gone = now.filter((entry, at) => !entry.deletedAt && isPast(entry, today, minutesNow) && !isPast(engagements[at], today, minutesNow));
+    const gone = now.filter((entry, at) => !entry.deletedAt && isPast(entry, today) && !isPast(engagements[at], today));
     saveSheet(change);
     if (message) notify(message);
-    else if (gone.length > 0) notify("That time has passed, so it's now under past entries.");
+    else if (gone.length > 0) notify("That date has passed, so it's now under past entries.");
   };
 
   /** Saves the open cell. Safe to call at any time, as it does nothing when nothing was changed. */
@@ -175,7 +170,7 @@ export function EngagementView() {
       commit();
       setRange(null);
       setEditor(null);
-      setFrozen({ today, minutesNow });
+      setFrozen(today);
       setOpen({ key, start });
     });
 
@@ -183,7 +178,7 @@ export function EngagementView() {
     commit();
     setOpen(null);
     setEditor(null);
-    setFrozen({ today, minutesNow });
+    setFrozen(today);
     setRange(next);
   };
   const selectAll = () => grid.length > 0 && selectRange({ from: { row: 0, col: 0 }, to: { row: grid.length - 1, col: 2 } });
@@ -210,6 +205,25 @@ export function EngagementView() {
     sheet.days.find(({ key, entries }) => cell.key === `day:${key}` || entries.some((entry) => cellEntries(cell.key).includes(entry.id)));
   const days = [...new Set((openCell ? [openCell] : selected).map(dayOf).filter((day) => day !== undefined))];
   const entry = engagements.find((item) => item.id === entryId) ?? (openCell ? days[0]?.entries[0] : undefined) ?? null;
+
+  // What the bin deletes: the row being typed in, or every row with a cell selected.
+  const doomed = openCell
+    ? entry
+      ? [entry]
+      : []
+    : engagements.filter((item) => selected.some((cell) => cellEntries(cell.key).includes(item.id)));
+
+  const remove = (list: Engagement[]) => {
+    if (list.length === 0) return;
+    if (list.length > 1 && !window.confirm(`Delete these ${list.length} rows from the sheet?`)) return;
+    // What was being typed in a row that is going is dropped; anything else is saved first.
+    if (openCell && !list.some((item) => cellEntries(openCell.key).includes(item.id))) flushSync(commit);
+    setOpen(null);
+    setEditor(null);
+    setRange(null);
+    setFrozen(null);
+    deleteEngagements(list);
+  };
 
   const latest = useRef({ commit, close, undo: () => {}, redo: () => {}, selectAll, selected, entry, isActive: false });
 
@@ -346,11 +360,14 @@ export function EngagementView() {
     openAt(key, "end");
   };
 
+  // The lines of the grey box under the table, which each get a button to delete them.
+  const boxKeys = new Set(sheet.box?.rows.flatMap((row) => (row.kind === "notes" ? row.cells : row.kind === "entry" ? [row.subject] : [row.cell])).map((cell) => cell.key));
+
   const draw = (cell: SheetCell, className = "") => {
     const editing = openCell?.key === cell.key;
     const state = editing ? "editing" : selectedKeys.has(cell.key) ? "selected" : undefined;
     const common = { className: `sheet-cell ${className}`, style: baseStyle(cell.base), "data-cell": cell.key, "data-state": state };
-    return editing ? (
+    const drawn = editing ? (
       <div key={cell.key} {...common}>
         <SheetCellEditor
           cell={cell}
@@ -362,6 +379,29 @@ export function EngagementView() {
     ) : (
       <div key={cell.key} {...common} role="button" tabIndex={0} aria-label={`Edit ${cell.label.toLowerCase()}: ${plainText(cell.text) || "empty"}`}>
         <SheetText text={cell.text} base={cell.base} />
+      </div>
+    );
+
+    const footer = boxKeys.has(cell.key) ? engagements.find((item) => cell.key === `subject:${item.id}`) : undefined;
+    if (!footer) return drawn;
+    return (
+      <div key={cell.key} className="group relative min-w-0">
+        {drawn}
+        <button
+          type="button"
+          aria-label={`Delete footer line: ${footer.subject}`}
+          title="Delete this line"
+          // Always there on a touch screen, which has no pointer to show it with.
+          className={`no-print absolute -top-0.5 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-white text-danger shadow-sm focus-visible:opacity-100 group-hover:opacity-100 sm:-right-5 [@media(hover:none)]:opacity-100 ${
+            editing || selectedKeys.has(cell.key) ? "opacity-100" : "opacity-0"
+          }`}
+          onClick={(event) => {
+            event.stopPropagation();
+            remove([footer]);
+          }}
+        >
+          <X className="h-3.5 w-3.5" aria-hidden />
+        </button>
       </div>
     );
   };
@@ -490,12 +530,8 @@ export function EngagementView() {
                 close();
                 setDetailsId(entry?.id ?? null);
               }}
-              onDeleteRow={() => {
-                setOpen(null);
-                setEditor(null);
-                setFrozen(null);
-                if (entry) deleteEngagement(entry);
-              }}
+              canDelete={doomed.length > 0}
+              onDeleteRow={() => remove(doomed)}
               status={status}
             />
             <div

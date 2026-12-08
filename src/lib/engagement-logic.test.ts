@@ -61,22 +61,21 @@ describe("isPast", () => {
   const today = "2026-06-15";
 
   it("is never past for an unscheduled entry", () => {
-    expect(isPast(entry({ date: null }), today, 0)).toBe(false);
+    expect(isPast(entry({ date: null }), today)).toBe(false);
   });
 
-  it("goes by date alone across days", () => {
-    expect(isPast(entry({ date: "2026-06-14" }), today, 0)).toBe(true);
-    expect(isPast(entry({ date: "2026-06-16" }), today, 23 * 60)).toBe(false);
+  it("is past once its day has gone", () => {
+    expect(isPast(entry({ date: "2026-06-14" }), today)).toBe(true);
+    expect(isPast(entry({ date: "2026-06-16" }), today)).toBe(false);
   });
 
-  it("goes by time on the same day when it can be read", () => {
-    const sameDay = entry({ date: today, time: "10:00 AM" });
-    expect(isPast(sameDay, today, 9 * 60)).toBe(false);
-    expect(isPast(sameDay, today, 11 * 60)).toBe(true);
+  it("keeps today's entries all day, whatever their time", () => {
+    expect(isPast(entry({ date: today, time: "12:00 AM" }), today)).toBe(false);
   });
 
-  it("stays for the whole day when the time can't be read", () => {
-    expect(isPast(entry({ date: today, time: "all day" }), today, 23 * 60)).toBe(false);
+  it("keeps a stretch of days until its last day has gone", () => {
+    expect(isPast(entry({ date: "2026-06-12", endDate: today }), today)).toBe(false);
+    expect(isPast(entry({ date: "2026-06-12", endDate: "2026-06-14" }), today)).toBe(true);
   });
 });
 

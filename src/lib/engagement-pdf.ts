@@ -185,17 +185,10 @@ export function engagementPdf(sheet: EngagementSheet): Promise<Uint8Array<ArrayB
     const inner = (column: number) => columns[column] - SHEET.cellLeft - SHEET.cellRight;
     doc.rect(left, top, TOTAL, height).fill(day.fill);
     let y = top + space;
-    rows.forEach((row, index) => {
+    rows.forEach((row) => {
       draw(row.when, edges[0] + SHEET.cellLeft, y, inner(0));
       draw(row.subject, edges[1] + SHEET.cellLeft, y, inner(1));
-      const span = day.lines[index].venue?.span ?? 0;
-      const block = rows.slice(index, index + span).reduce((sum, item) => sum + item.height, 0);
-      draw(
-        row.venue,
-        edges[2] + SHEET.venueSide,
-        y + (block - textHeight(row.venue)) / 2,
-        columns[2] - SHEET.venueSide * 2
-      );
+      draw(row.venue, edges[2] + SHEET.venueSide, y, columns[2] - SHEET.venueSide * 2);
       y += row.height;
     });
     for (const at of [top, bottom]) {

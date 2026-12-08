@@ -18,7 +18,7 @@ const entries = (count: number): Engagement[] =>
     updatedAt: "2026-12-01T00:00:00Z",
   }));
 
-const render = (count: number) => engagementImage(fitSheetForFile(sheetContent(entries(count), EMPTY_FORMAT, "2026-12-03", 0)));
+const render = (count: number) => engagementImage(fitSheetForFile(sheetContent(entries(count), EMPTY_FORMAT, "2026-12-03")));
 
 async function pixels(png: Uint8Array) {
   const image = await loadImage(Buffer.from(png));

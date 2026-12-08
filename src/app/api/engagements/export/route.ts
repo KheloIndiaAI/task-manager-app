@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { nowMinutes, todayISO } from "@/lib/dates";
+import { todayISO } from "@/lib/dates";
 import { engagementDocx } from "@/lib/engagement-docx";
 import { engagementImage } from "@/lib/engagement-image";
 import { engagementPdf, fitSheetForFile } from "@/lib/engagement-pdf";
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   }
   const today = todayISO();
   const [engagements, sheetFormat] = await Promise.all([listEngagements(), getSheetFormat()]);
-  const sheet = fitSheetForFile(sheetContent(engagements, sheetFormat, today, nowMinutes()));
+  const sheet = fitSheetForFile(sheetContent(engagements, sheetFormat, today));
   const name = `Engagement ${today.split("-").reverse().join(".")}.${format}`;
   return new NextResponse(await FORMATS[format].render(sheet), {
     headers: {

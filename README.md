@@ -21,7 +21,11 @@ What the sheet does on its own:
   typed and without a date. Lines that start with a date, such as "22 Jan - Conclave", are set smaller
   in blue, two to a row; other lines run across the box in black. "Footer" on a line of its own does
   the same for the lines under it, up to an empty line.
-- **Today** has a blank line between its meetings. Other days don't.
+- **Today** has a blank line between its meetings. Other days don't. Today's meetings stay on the sheet
+  after their time has passed, until you delete them or the next day starts.
+- **Venues** sit beside their own meeting, level with it.
+- **Deleting.** Select text in a row, or several rows, and use the bin in the toolbar. Footer lines also
+  have their own delete button.
 - **One page.** When everything doesn't fit, the text is made smaller from the bottom of the page up:
   first the footer, then the last day, then the one above it, only as far up as needed.
 - **Printing.** The Print button (or Ctrl+P) prints an A4 page without the browser's date, title, link

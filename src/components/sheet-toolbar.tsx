@@ -95,6 +95,7 @@ export interface SheetToolbarProps {
   canUndo: boolean;
   canRedo: boolean;
   hasRow: boolean;
+  canDelete: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onStyle: (patch: StylePatch) => void;
@@ -115,6 +116,7 @@ export function SheetToolbar({
   canUndo,
   canRedo,
   hasRow,
+  canDelete,
   onUndo,
   onRedo,
   onStyle,
@@ -206,7 +208,7 @@ export function SheetToolbar({
         <Group>
           <Tool icon={BetweenHorizontalStart} label="Add a row below" disabled={!hasRow} onClick={onAddRow} />
           <Tool icon={SlidersHorizontal} label="Date, time and type" disabled={!hasRow} onClick={onDetails} />
-          <Tool icon={Trash2} label="Delete row" disabled={!hasRow} onClick={onDeleteRow} />
+          <Tool icon={Trash2} label="Delete row" disabled={!canDelete} onClick={onDeleteRow} />
         </Group>
         <span className="ml-auto shrink-0 pl-2 pr-1 text-xs text-muted" aria-live="polite">
           {status}

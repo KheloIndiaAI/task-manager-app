@@ -66,7 +66,6 @@ function DayRows({ day, firstRow, draw }: { day: SheetDay; firstRow: number; dra
                 data-col={2}
                 data-cell={(venue.cell ?? next?.venue?.cell)?.key}
                 rowSpan={venue.span}
-                className="align-middle"
                 style={{
                   ...edge,
                   ...venueSides,

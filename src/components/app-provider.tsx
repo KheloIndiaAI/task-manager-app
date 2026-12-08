@@ -43,6 +43,8 @@ interface AppState {
   addFromText: (text: string) => Promise<{ added: Engagement[]; skipped: number }>;
   addEngagement: (input: Partial<NewEngagement> & { subject: string }) => Promise<Engagement | null>;
   deleteEngagement: (engagement: Engagement) => void;
+  /** As one change, so that one Undo brings them all back. */
+  deleteEngagements: (engagements: Engagement[]) => void;
   sheetFormat: SheetFormat;
   saveState: SaveState;
   canUndoSheet: boolean;
@@ -288,6 +290,12 @@ export function AppProvider({
       if (!isEmptyChange(change)) remember({ undo: changeSheet(change), redo: change });
     };
 
+    const deleteEngagements = (list: Engagement[]) => {
+      const set = (deletedAt: string | null) => ({ entries: list.map(({ id }) => ({ id, patch: { deletedAt } })) });
+      saveSheet(set(new Date().toISOString()));
+      show(list.length === 1 ? `Deleted “${list[0].subject}”` : `Deleted ${list.length} rows`, () => saveSheet(set(null)));
+    };
+
     return {
       patchTask,
       restoreTask,
@@ -351,11 +359,8 @@ export function AppProvider({
           return null;
         }
       },
-      deleteEngagement: (engagement: Engagement) => {
-        const set = (deletedAt: string | null) => ({ entries: [{ id: engagement.id, patch: { deletedAt } }] });
-        saveSheet(set(new Date().toISOString()));
-        show(`Deleted “${engagement.subject}”`, () => saveSheet(set(null)));
-      },
+      deleteEngagement: (engagement: Engagement) => deleteEngagements([engagement]),
+      deleteEngagements,
       saveSheet,
       undoStep: (step: SheetStep) => {
         changeSheet(step.undo);

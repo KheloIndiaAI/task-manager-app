@@ -325,23 +325,14 @@ export function buildDay(
   }
   lines[0].date = { key: `day:${key}`, label: "Date", text: label, base: base(SHEET_COLOR.date, size, scale.when, scale.manual) };
 
-  const venue = (list: Engagement[]) => venueCell(list, SHEET_COLOR.venue, scale, "center");
-  if (first.venue && entries.every((entry) => entry.venue === first.venue)) {
-    lines[0].venue = { cell: venue(entries), span: lines.length };
-  } else {
-    for (let from = 0; from < entries.length; ) {
-      let to = from + 1;
-      while (entries[from].venue && entries[to]?.venue === entries[from].venue) to++;
-      lines[at[from]].venue = { cell: venue(entries.slice(from, to)), span: at[to - 1] - at[from] + 1 };
-      from = to;
-    }
-    // The date's own line, and a blank line between two venues, get an empty cell of their own.
-    let covered = 0;
-    lines.forEach((line, index) => {
-      if (!line.venue && index >= covered) line.venue = { cell: null, span: 1 };
-      if (line.venue) covered = index + line.venue.span;
-    });
-  }
+  // Each venue is beside its own meeting, never merged or centred over several. It may use the blank line under it.
+  entries.forEach((entry, index) => {
+    const from = at[index];
+    const to = at[index + 1] ?? lines.length;
+    lines[from].venue = { cell: venueCell([entry], SHEET_COLOR.venue, scale, "center"), span: to - from };
+  });
+  // A date on a line of its own has an empty venue cell.
+  if (at[0] > 0) lines[0].venue = { cell: null, span: at[0] };
   return { key, date, endDate, spaced, fill: format.fills[key] ?? dayFill(date), entries, lines, scale };
 }
 
@@ -356,14 +347,13 @@ export function groupByDate(entries: Engagement[]): SheetContent["days"] {
   return [...byDay.values()].map((list) => ({ date: list[0].date!, entries: list }));
 }
 
-/** What the sheet shows right now: entries whose time has passed are left out, and a meeting listed twice is shown once. */
+/** What the sheet shows right now: entries from earlier days are left out, and a meeting listed twice is shown once. */
 export function sheetContent(
   engagements: Engagement[],
   format: SheetFormat,
-  today: string,
-  minutesNow: number
+  today: string
 ): SheetContent {
-  const current = withoutDuplicates(engagements.filter((entry) => !isPast(entry, today, minutesNow)).sort(compareEngagements));
+  const current = withoutDuplicates(engagements.filter((entry) => !isPast(entry, today)).sort(compareEngagements));
   return {
     days: groupByDate(current),
     unscheduled: current.filter((entry) => !entry.date && !entry.footer),

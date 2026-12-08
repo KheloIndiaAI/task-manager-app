@@ -157,7 +157,7 @@ function dayRows(day: SheetDay): TableRow[] {
           ...cell,
           margins: VENUE_SIDES,
           width: width(day.scale.when, 2),
-          verticalAlign: VerticalAlignTable.CENTER,
+          verticalAlign: VerticalAlignTable.TOP,
           verticalMerge: merged ? VerticalMergeType.CONTINUE : VerticalMergeType.RESTART,
           borders: {
             top: first ? VENUE_LINE : NONE,
@@ -165,7 +165,8 @@ function dayRows(day: SheetDay): TableRow[] {
             left: VENUE_LINE,
             right: VENUE_LINE,
           },
-          children: venue ? cellParagraphs(venue, { keepNext }) : paragraphs([], small, { keepNext }),
+          // The same space above as the meeting beside it has, so that the two start level.
+          children: venue ? cellParagraphs(venue, { keepNext, before: spaced.before }) : paragraphs([], small, { keepNext }),
         }),
       ],
     });

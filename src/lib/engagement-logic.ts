@@ -34,21 +34,11 @@ export function parseTimeStart(raw: string | null): number | null {
 }
 
 /**
- * True once the entry's date (and, when readable, its start time) is behind the given moment.
- * An unscheduled entry (no date) is never past, and an unreadable time keeps it for the whole day.
- * Something that runs over several days stays until the last of them is over.
+ * Over once its day has gone: today's meetings stay on the sheet whatever their time, until they are
+ * deleted or the next day starts. A stretch of days stays until its last day has gone.
  */
-export function isPast(
-  entry: Pick<Engagement, "date" | "time"> & { endDate?: string | null },
-  today: string,
-  minutesNow: number
-): boolean {
-  if (!entry.date) return false;
-  if (entry.endDate) return entry.endDate < today;
-  if (entry.date < today) return true;
-  if (entry.date > today) return false;
-  const start = parseTimeStart(entry.time);
-  return start !== null && start < minutesNow;
+export function isPast(entry: Pick<Engagement, "date"> & { endDate?: string | null }, today: string): boolean {
+  return Boolean(entry.date) && (entry.endDate ?? entry.date)! < today;
 }
 
 /**

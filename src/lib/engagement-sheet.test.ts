@@ -59,19 +59,15 @@ describe("buildDay", () => {
     ]);
   });
 
-  it("merges a venue shared by neighbouring entries, and one shared by the whole day", () => {
+  it("puts each venue beside its own meeting, even when meetings share one", () => {
     const date = "2026-12-04";
-    const venues = (list: Engagement[]) =>
-      buildDay(date, list).lines.map(({ venue }) => venue && [words(venue.cell), venue.span]);
-    expect(venues([entry(date, "10:00 AM", "A", "Hall"), entry(date, "11:00 AM", "B", "Hall"), entry(date, "02:00 PM", "C", "VC")])).toEqual([
-      [null, 1],
-      ["Hall", 2],
-      null,
-      ["VC", 1],
+    const lines = buildDay(date, [entry(date, "10:00 AM", "A", "Hall"), entry(date, "11:00 AM", "B", "Hall"), entry(date, "02:00 PM", "C", "VC")]).lines;
+    expect(lines.map(({ subject, venue }) => [words(subject), venue && words(venue.cell), venue?.span])).toEqual([
+      [null, null, 1],
+      ["A", "Hall", 1],
+      ["B", "Hall", 1],
+      ["C", "VC", 1],
     ]);
-    expect(venues([entry(date, "10:00 AM", "A", "VC"), entry(date, "11:00 AM", "B", "VC")])).toEqual([["VC", 3], null, null]);
-    // Empty venues stay apart, so that typing in one fills in only its own entry.
-    expect(venues([entry(date, "10:00 AM", "A"), entry(date, "11:00 AM", "B")])).toEqual([[null, 1], ["", 1], ["", 1]]);
   });
 
   it("drops saved formatting once the words have changed elsewhere", () => {
@@ -84,25 +80,23 @@ describe("buildDay", () => {
 
 describe("today's entries", () => {
   const date = "2026-12-07";
-  const day = (list: Engagement[]) => assembleSheet(sheetContent(list, EMPTY_FORMAT, date, 0)).days[0];
+  const day = (list: Engagement[]) => assembleSheet(sheetContent(list, EMPTY_FORMAT, date)).days[0];
 
   it("have a blank line between each of them, and other days don't", () => {
     const list = [entry(date, "11:00 AM", "A", "SAI"), entry(date, "04:00 PM", "B", "SAI"), entry(date, "04:00 PM", "C", "SAI")];
     const lines = day(list).lines;
     expect(lines.map((line) => (line.gap ? "gap" : (words(line.subject) ?? "date")))).toEqual(["date", "A", "gap", "B", "gap", "C"]);
-    // A venue shared by all of them covers the blank lines too, as one cell.
-    expect(lines[0].venue).toMatchObject({ span: 6 });
-    expect(assembleSheet(sheetContent(list, EMPTY_FORMAT, "2026-12-06", 0)).days[0].lines.some((line) => line.gap)).toBe(false);
+    expect(assembleSheet(sheetContent(list, EMPTY_FORMAT, "2026-12-06")).days[0].lines.some((line) => line.gap)).toBe(false);
   });
 
-  it("give the blank line between two venues a cell of its own", () => {
+  it("lets each venue use the blank line under its meeting", () => {
     const lines = day([entry(date, "11:00 AM", "A", "SAI"), entry(date, "04:00 PM", "B", "SAI"), entry(date, "05:00 PM", "C", "VC")]).lines;
     expect(lines.map(({ venue }) => venue && [words(venue.cell), venue.span])).toEqual([
       [null, 1],
-      ["SAI", 3],
+      ["SAI", 2],
       null,
+      ["SAI", 2],
       null,
-      [null, 1],
       ["VC", 1],
     ]);
   });
@@ -112,14 +106,14 @@ describe("a stretch of days", () => {
   const visit = { ...entry("2026-12-26", null, "Study visit of committee on estimates", "Bengaluru"), endDate: "2026-12-30" };
 
   it("is one row, labelled with its first and last day, after the single day it starts on", () => {
-    const content = sheetContent([visit, entry("2026-12-26", "10:00 AM", "Review")], EMPTY_FORMAT, "2026-12-20", 0);
+    const content = sheetContent([visit, entry("2026-12-26", "10:00 AM", "Review")], EMPTY_FORMAT, "2026-12-20");
     const sheet = assembleSheet(content);
     expect(sheet.days.map((item) => item.key)).toEqual(["2026-12-26", "2026-12-26..2026-12-30"]);
     expect(sheet.days[1].lines[0].date?.text.map((line) => line.runs[0].text)).toEqual(["26.12.2026 (Sat) to", "30.12.2026 (Wed)"]);
   });
 
   it("stays on the sheet until its last day is over", () => {
-    const shown = (today: string) => sheetContent([visit], EMPTY_FORMAT, today, 23 * 60).days.length;
+    const shown = (today: string) => sheetContent([visit], EMPTY_FORMAT, today).days.length;
     expect([shown("2026-12-28"), shown("2026-12-30"), shown("2026-12-31")]).toEqual([1, 1, 0]);
   });
 });
@@ -142,8 +136,7 @@ describe("the footer", () => {
           entry(null, null, "Call with the High Commission"),
         ],
         EMPTY_FORMAT,
-        "2026-12-03",
-        0
+        "2026-12-03"
       )
     );
     const rows = sheet.box!.rows;
@@ -170,7 +163,7 @@ describe("the same meeting listed twice", () => {
       entry("2026-12-09", "4 PM", "meeting with ED  finance", "Shastri Bhawan"),
       entry("2026-12-09", "05:00 PM", "Meeting with ED Finance", "Shastri Bhawan"),
     ];
-    expect(sheetContent(list, EMPTY_FORMAT, "2026-12-03", 0).days[0].entries.map((item) => item.time)).toEqual(["04:00 PM", "05:00 PM"]);
+    expect(sheetContent(list, EMPTY_FORMAT, "2026-12-03").days[0].entries.map((item) => item.time)).toEqual(["04:00 PM", "05:00 PM"]);
   });
 });
 
@@ -190,7 +183,7 @@ describe("exports", () => {
     entry("2026-12-05", "11:00 AM", "खेल मंत्रालय बैठक", "दिल्ली"),
     entry(null, null, "Call with the High Commission"),
   ];
-  const build = (entries: Engagement[]) => fitSheetForFile(sheetContent(entries, EMPTY_FORMAT, "2026-12-03", 0));
+  const build = (entries: Engagement[]) => fitSheetForFile(sheetContent(entries, EMPTY_FORMAT, "2026-12-03"));
   const sheet = build(list);
 
   it("leaves out past entries and lists unscheduled ones apart", () => {

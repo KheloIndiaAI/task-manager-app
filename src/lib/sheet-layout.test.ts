@@ -17,7 +17,7 @@ const fit = (days: number, perDay: number, subject = SUBJECT, fill = false) => {
     createdAt: "2026-12-01T00:00:00Z",
     updatedAt: "2026-12-01T00:00:00Z",
   }));
-  return fitSheet(sheetContent(entries, EMPTY_FORMAT, "2026-12-03", 0), measureByTable, { fill });
+  return fitSheet(sheetContent(entries, EMPTY_FORMAT, "2026-12-03"), measureByTable, { fill });
 };
 const sizes = (sheet: ReturnType<typeof fit>) =>
   sheet.days.map((day) => {
@@ -84,7 +84,7 @@ describe("fitSheet", () => {
         createdAt: "2026-12-01T00:00:00Z",
         updatedAt: "2026-12-01T00:00:00Z",
       }));
-    const sheet = fitSheet(sheetContent(entries(4), EMPTY_FORMAT, "2026-12-03", 0), measureByTable);
+    const sheet = fitSheet(sheetContent(entries(4), EMPTY_FORMAT, "2026-12-03"), measureByTable);
     expect(sheet.days[0].lines.filter((line) => line.gap)).toHaveLength(3);
     // The date on a line of its own, then an entry, a blank line, an entry and so on, all at full size.
     expect(sheet.days[0].lines.map((line) => (line.gap ? "gap" : line.subject ? line.subject.base.fit : "date"))).toEqual(["date", 11, "gap", 11, "gap", 11, "gap", 11]);
