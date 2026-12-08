@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { fittedSize, type CellBase } from "@/lib/engagement-sheet";
 import { lineText, type RichLine, type RichStyle, type RichText } from "@/lib/rich-text";
 
@@ -38,7 +38,7 @@ export function lineSizes(runs: RichStyle[], base: CellBase): { full: number; fi
   };
 }
 
-function Line({ line, base }: { line: RichLine; base: CellBase }) {
+function Line({ line, base, after }: { line: RichLine; base: CellBase; after?: ReactNode }) {
   const { full, fit } = lineSizes(line.runs, base);
   return (
     <p style={{ ...sizeStyle(full, fit), textAlign: line.align }}>
@@ -51,10 +51,12 @@ function Line({ line, base }: { line: RichLine; base: CellBase }) {
       ) : (
         <br />
       )}
+      {after}
     </p>
   );
 }
 
-export function SheetText({ text, base }: { text: RichText; base: CellBase }) {
-  return text.map((line, at) => <Line key={at} line={line} base={base} />);
+/** `after` goes at the end of the last line, for marks shown on screen only. */
+export function SheetText({ text, base, after }: { text: RichText; base: CellBase; after?: ReactNode }) {
+  return text.map((line, at) => <Line key={at} line={line} base={base} after={at === text.length - 1 ? after : undefined} />);
 }

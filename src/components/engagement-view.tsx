@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useRouter } from "next/navigation";
-import { FileText, History, ImageDown, LogOut, Printer, X } from "lucide-react";
+import { Eye, FileText, History, ImageDown, LogOut, Pencil, Printer, UserPlus, X } from "lucide-react";
 import { todayISO } from "@/lib/dates";
 import { applyToEngagements, compareEngagements, isPast } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
@@ -12,10 +12,15 @@ import { clearFormatting, plainText, realign, resize, restyle, sameText, tidy, w
 import { cellEntries, editCell, editCells } from "@/lib/sheet-edit";
 import { fitSheet, isOverfull, isShrunk } from "@/lib/sheet-layout";
 import { measureByTable } from "@/lib/sheet-measure";
+import { peopleCount } from "@/lib/people";
 import type { Engagement, SheetChange } from "@/lib/types";
 import { useApp } from "./app-provider";
 import { CapturePanel } from "./capture-panel";
 import { EngagementDetails } from "./engagement-details";
+import { HistoryView } from "./history-view";
+import { MeetingPanel, PeopleEditor } from "./people";
+import { PeopleMark } from "./people-mark";
+import { ReadSheet, usePrinting } from "./read-sheet";
 import {
   alignSelection,
   clearSelection,
@@ -32,6 +37,7 @@ import { sheetGrid, SheetTable } from "./sheet-table";
 import { baseStyle, SheetText } from "./sheet-text";
 import { SheetToolbar } from "./sheet-toolbar";
 import { btn, Empty } from "./ui";
+import { setTab, useTab, type Tab } from "./use-tab";
 
 /** Today in the app's time zone, looked at once a minute, so that yesterday's entries drop off on their own. */
 function useToday(): string {
@@ -69,6 +75,12 @@ function cellsIn(grid: SheetCell[][][], range: Range | null): SheetCell[] {
   return [...new Set(cells)];
 }
 
+const TABS = [
+  { id: "view", label: "View", icon: Eye },
+  { id: "edit", label: "Edit", icon: Pencil },
+  { id: "history", label: "History", icon: History },
+] as const;
+
 export function EngagementView() {
   const {
     engagements,
@@ -94,12 +106,16 @@ export function EngagementView() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [range, setRange] = useState<Range | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
+  const [shownId, setShownId] = useState<string | null>(null);
+  const [peopleId, setPeopleId] = useState<string | null>(null);
+  const tab = useTab();
+  const editingTab = tab === "edit";
   const [showPast, setShowPast] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; spot: Spot | null; ranging: boolean } | null>(null);
 
   // Only while printing, the sheet is enlarged to take up the whole page. Downloads and the screen keep the usual sizes.
-  const [printing, setPrinting] = useState(false);
+  const printing = usePrinting();
   const sheet = useMemo(
     () => fitSheet(sheetContent(engagements, sheetFormat, today), measureByTable, { fill: printing }),
     [engagements, sheetFormat, today, printing]
@@ -108,6 +124,8 @@ export function EngagementView() {
   const order = useMemo(() => [...new Set([sheet.title, ...sheet.headings, ...grid.flat(2)])], [sheet, grid]);
   const past = engagements.filter((entry) => isPast(entry, today)).sort(compareEngagements);
   const details = engagements.find((item) => item.id === detailsId);
+  const shown = engagements.find((item) => item.id === shownId);
+  const peopled = engagements.find((item) => item.id === peopleId);
   const isEmpty = sheet.days.length === 0 && !sheet.box;
 
   const openCell = (open && order.find((cell) => cell.key === open.key)) ?? null;
@@ -225,7 +243,18 @@ export function EngagementView() {
     deleteEngagements(list);
   };
 
-  const latest = useRef({ commit, close, undo: () => {}, redo: () => {}, selectAll, selected, entry, isActive: false });
+  const openPeople = (id: string) => {
+    flushSync(close);
+    setPeopleId(id);
+  };
+
+  const showTab = (next: Tab) => {
+    if (next === tab) return;
+    flushSync(close);
+    setTab(next);
+  };
+
+  const latest = useRef({ commit, close, undo: () => {}, redo: () => {}, selectAll, selected, entry, isActive: false, editingTab });
 
   const addRow = async () => {
     flushSync(commit);
@@ -254,20 +283,8 @@ export function EngagementView() {
   // ---- Things that happen outside the sheet ----
 
   useLayoutEffect(() => {
-    latest.current = { commit, close, undo, redo, selectAll, selected, entry, isActive: Boolean(open || range) };
+    latest.current = { commit, close, undo, redo, selectAll, selected, entry, isActive: Boolean(open || range), editingTab };
   });
-
-  useEffect(() => {
-    // The print button and Ctrl+P both come through here. The page must be drawn again before it is printed.
-    const onBeforePrint = () => flushSync(() => setPrinting(true));
-    const onAfterPrint = () => setPrinting(false);
-    window.addEventListener("beforeprint", onBeforePrint);
-    window.addEventListener("afterprint", onAfterPrint);
-    return () => {
-      window.removeEventListener("beforeprint", onBeforePrint);
-      window.removeEventListener("afterprint", onAfterPrint);
-    };
-  }, []);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -276,7 +293,7 @@ export function EngagementView() {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (document.querySelector("dialog[open]") || target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
+      if (!latest.current.editingTab || document.querySelector("dialog[open]") || target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
       const key = event.key.toLowerCase();
       const command = event.ctrlKey || event.metaKey;
       const action =
@@ -345,6 +362,8 @@ export function EngagementView() {
 
   const onClick = (event: React.MouseEvent) => {
     if (drag.current?.ranging) return;
+    const mark = (event.target as Element).closest<HTMLElement>("[data-people]")?.dataset.people;
+    if (mark) return openPeople(mark);
     const key = (event.target as Element).closest<HTMLElement>("[data-cell]")?.dataset.cell;
     if (!key) close();
     else if (key !== open?.key) {
@@ -367,6 +386,9 @@ export function EngagementView() {
     const editing = openCell?.key === cell.key;
     const state = editing ? "editing" : selectedKeys.has(cell.key) ? "selected" : undefined;
     const common = { className: `sheet-cell ${className}`, style: baseStyle(cell.base), "data-cell": cell.key, "data-state": state };
+    // Meetings, which can have people noted on them. Footer lines are not meetings.
+    const meeting = boxKeys.has(cell.key) ? undefined : engagements.find((item) => cell.key === `subject:${item.id}`);
+    const count = meeting ? peopleCount(meeting) : 0;
     const drawn = editing ? (
       <div key={cell.key} {...common}>
         <SheetCellEditor
@@ -378,9 +400,29 @@ export function EngagementView() {
       </div>
     ) : (
       <div key={cell.key} {...common} role="button" tabIndex={0} aria-label={`Edit ${cell.label.toLowerCase()}: ${plainText(cell.text) || "empty"}`}>
-        <SheetText text={cell.text} base={cell.base} />
+        <SheetText text={cell.text} base={cell.base} after={count > 0 ? <PeopleMark count={count} entryId={meeting!.id} /> : undefined} />
       </div>
     );
+
+    if (meeting && count === 0) {
+      return (
+        <div key={cell.key} className="relative min-w-0">
+          {drawn}
+          <button
+            type="button"
+            aria-label={`Add contact or attendees: ${meeting.subject}`}
+            title="Add contact or attendees"
+            className="people-add no-print absolute -top-0.5 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-white text-accent shadow-sm"
+            onClick={(event) => {
+              event.stopPropagation();
+              openPeople(meeting.id);
+            }}
+          >
+            <UserPlus className="h-3 w-3" aria-hidden />
+          </button>
+        </div>
+      );
+    }
 
     const footer = boxKeys.has(cell.key) ? engagements.find((item) => cell.key === `subject:${item.id}`) : undefined;
     if (!footer) return drawn;
@@ -431,149 +473,219 @@ export function EngagementView() {
     );
 
   return (
-    // Phones: title, then the panel to add from, then the sheet. Wide screens: the sheet on the left
-    // across about 70% of the width, drawn as large as that allows, and the panel on the right,
-    // staying in view while the sheet scrolls.
+    // View and History are one column. Edit: on phones the title, then the panel to add from, then the sheet;
+    // on wide screens the sheet on the left across about 70% of the width, drawn as large as that allows,
+    // and the panel on the right, staying in view while the sheet scrolls.
     <div
-      className={`${sheetFonts} mx-auto flex max-w-[735px] flex-col gap-4 min-[960px]:grid min-[960px]:max-w-none min-[960px]:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] min-[960px]:gap-x-6 print:block print:max-w-none`}
+      className={`${sheetFonts} mx-auto flex flex-col gap-4 print:block print:max-w-none ${
+        editingTab
+          ? "max-w-[735px] min-[960px]:grid min-[960px]:max-w-none min-[960px]:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] min-[960px]:gap-x-6"
+          : tab === "view"
+            ? "max-w-[920px]"
+            : "max-w-[735px] min-[960px]:max-w-none"
+      }`}
     >
-      <header className="no-print flex flex-wrap items-center justify-between gap-3 min-[960px]:col-start-1 min-[960px]:row-start-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Engagement</h1>
-        <div className="flex flex-wrap gap-2">
-          {!isEmpty && (
-            <>
-              <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=pdf" download onClick={onDownload}>
-                <FileText className="h-4 w-4 max-sm:hidden" aria-hidden /> PDF
-              </a>
-              <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=docx" download onClick={onDownload}>
-                <FileText className="h-4 w-4 max-sm:hidden" aria-hidden /> Word
-              </a>
-              <a
-                className={`${btn.secondary} max-sm:px-2.5`}
-                href="/api/engagements/export?format=png"
-                download
-                onClick={onDownload}
-                title="A 4K picture (PNG) that stays sharp when zoomed in or cropped"
-              >
-                <ImageDown className="h-4 w-4 max-sm:hidden" aria-hidden /> Image
-              </a>
+      <header className="no-print flex flex-col gap-3 min-[960px]:col-start-1 min-[960px]:row-start-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Engagement</h1>
+          <div className="flex items-center gap-2">
+            <div role="tablist" aria-label="Sheet" className="flex gap-1 rounded-xl border border-line bg-raised p-1">
+              {TABS.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:text-ink aria-selected:bg-surface aria-selected:text-accent-ink aria-selected:shadow-sm"
+                  onClick={() => showTab(id)}
+                >
+                  <Icon className="h-4 w-4" aria-hidden /> {label}
+                </button>
+              ))}
+            </div>
+            {authEnabled && (
               <button
                 type="button"
-                className={`${btn.secondary} max-sm:px-2.5`}
-                onClick={() => {
-                  flushSync(close);
-                  window.print();
+                className={`${btn.icon} -mr-2`}
+                aria-label="Log out"
+                title="Log out"
+                onClick={async () => {
+                  await fetch("/api/logout", { method: "POST" }).catch(() => {});
+                  router.replace("/login");
+                  router.refresh();
                 }}
               >
-                <Printer className="h-4 w-4 max-sm:hidden" aria-hidden /> Print
+                <LogOut className="h-4.5 w-4.5" aria-hidden />
               </button>
-            </>
-          )}
-          {authEnabled && (
+            )}
+          </div>
+        </div>
+        {tab !== "history" && !isEmpty && (
+          <div className="flex flex-wrap justify-end gap-2">
+            <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=pdf" download onClick={onDownload}>
+              <FileText className="h-4 w-4 max-sm:hidden" aria-hidden /> PDF
+            </a>
+            <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=docx" download onClick={onDownload}>
+              <FileText className="h-4 w-4 max-sm:hidden" aria-hidden /> Word
+            </a>
+            <a
+              className={`${btn.secondary} max-sm:px-2.5`}
+              href="/api/engagements/export?format=png"
+              download
+              onClick={onDownload}
+              title="A 4K picture (PNG) that stays sharp when zoomed in or cropped"
+            >
+              <ImageDown className="h-4 w-4 max-sm:hidden" aria-hidden /> Image
+            </a>
             <button
               type="button"
-              className={`${btn.icon} -mr-2`}
-              aria-label="Log out"
-              title="Log out"
-              onClick={async () => {
-                await fetch("/api/logout", { method: "POST" }).catch(() => {});
-                router.replace("/login");
-                router.refresh();
+              className={`${btn.secondary} max-sm:px-2.5`}
+              onClick={() => {
+                flushSync(close);
+                window.print();
               }}
             >
-              <LogOut className="h-4.5 w-4.5" aria-hidden />
+              <Printer className="h-4 w-4 max-sm:hidden" aria-hidden /> Print
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </header>
 
-      <div className="no-print min-[960px]:sticky min-[960px]:top-8 min-[960px]:col-start-2 min-[960px]:row-span-2 min-[960px]:row-start-1 min-[960px]:self-start">
+      {tab === "history" && <HistoryView />}
+
+      {/* Hidden rather than removed outside Edit, so that a note half typed or a recording is not lost. */}
+      <div
+        className={
+          editingTab
+            ? "no-print min-[960px]:sticky min-[960px]:top-8 min-[960px]:col-start-2 min-[960px]:row-span-2 min-[960px]:row-start-1 min-[960px]:self-start"
+            : "hidden"
+        }
+      >
         <CapturePanel />
       </div>
 
+      {tab === "view" && (
+        <div className="sheet-column min-w-0">
+          {isEmpty ? (
+            <Empty title="Nothing upcoming">
+              <button type="button" className={`${btn.primary} mt-3`} onClick={() => showTab("edit")}>
+                <Pencil className="h-4 w-4" aria-hidden /> Add engagements
+              </button>
+            </Empty>
+          ) : (
+            <>
+              <ReadSheet sheet={sheet} entries={engagements} onOpen={(item) => setShownId(item.id)} />
+              <p className="no-print mt-2 text-center text-sm text-muted">Select a meeting to see its contact and attendees.</p>
+            </>
+          )}
+        </div>
+      )}
+
       {/* The sheet is drawn to the width of this column: see .sheet-paper in globals.css. */}
-      <div className="sheet-column min-w-0 min-[960px]:col-start-1 min-[960px]:row-start-2">
-        {engagements.length === 0 ? (
-          <Empty title="No engagements yet">
-            <p>
-              Type, record or upload a note with the panel <span className="min-[960px]:hidden">above</span>
-              <span className="hidden min-[960px]:inline">on the right</span> — meetings, calls and travel are picked out and
-              added here. Start a line with Footer to put it in the grey box at the bottom.
-            </p>
-          </Empty>
-        ) : (
-          <div ref={workspace}>
-            <SheetToolbar
-              look={look}
-              fill={days[0]?.fill ?? null}
-              canUndo={canUndoSheet || Boolean(openCell && editor?.can().undo())}
-              canRedo={canRedoSheet || Boolean(openCell && editor?.can().redo())}
-              hasRow={Boolean(entry)}
-              onUndo={undo}
-              onRedo={redo}
-              onStyle={(patch) => {
-                if (openCell && editor) styleSelection(editor, patch);
-                else changeSelected((text) => restyle(text, withDefaults(patch)));
-                if (patch.size) warnIfFull();
-              }}
-              onStep={(change) => {
-                if (openCell && editor) stepSelection(editor, openCell.base, change);
-                else changeSelected((text, cell) => resize(text, (run) => resolveRun(run, cell.base).size, change));
-                warnIfFull();
-              }}
-              onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
-              onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
-              onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.key, color])) } })}
-              onSelectAll={selectAll}
-              onAddRow={() => void addRow()}
-              onDetails={() => {
-                close();
-                setDetailsId(entry?.id ?? null);
-              }}
-              canDelete={doomed.length > 0}
-              onDeleteRow={() => remove(doomed)}
-              status={status}
-            />
-            <div
-              id="engagement-sheet"
-              className="sheet-paper bg-white p-1.5 pb-3 text-black sm:p-6"
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onClick={onClick}
-              onKeyDown={onKeyDown}
-            >
-              <div data-cell={sheet.title.key} className="sheet-title" style={{ "--fit-space": sheet.scale.page.space } as CSSProperties}>
-                {draw(sheet.title)}
+      {editingTab && (
+        <div className="sheet-column min-w-0 min-[960px]:col-start-1 min-[960px]:row-start-2">
+          {engagements.length === 0 ? (
+            <Empty title="No engagements yet">
+              <p>
+                Type, record or upload a note with the panel <span className="min-[960px]:hidden">above</span>
+                <span className="hidden min-[960px]:inline">on the right</span> — meetings, calls and travel are picked out and
+                added here. Start a line with Footer to put it in the grey box at the bottom.
+              </p>
+            </Empty>
+          ) : (
+            <div ref={workspace}>
+              <SheetToolbar
+                look={look}
+                fill={days[0]?.fill ?? null}
+                canUndo={canUndoSheet || Boolean(openCell && editor?.can().undo())}
+                canRedo={canRedoSheet || Boolean(openCell && editor?.can().redo())}
+                hasRow={Boolean(entry)}
+                hasMeeting={Boolean(entry && !entry.footer)}
+                onPeople={() => entry && openPeople(entry.id)}
+                onUndo={undo}
+                onRedo={redo}
+                onStyle={(patch) => {
+                  if (openCell && editor) styleSelection(editor, patch);
+                  else changeSelected((text) => restyle(text, withDefaults(patch)));
+                  if (patch.size) warnIfFull();
+                }}
+                onStep={(change) => {
+                  if (openCell && editor) stepSelection(editor, openCell.base, change);
+                  else changeSelected((text, cell) => resize(text, (run) => resolveRun(run, cell.base).size, change));
+                  warnIfFull();
+                }}
+                onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
+                onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
+                onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.key, color])) } })}
+                onSelectAll={selectAll}
+                onAddRow={() => void addRow()}
+                onDetails={() => {
+                  close();
+                  setDetailsId(entry?.id ?? null);
+                }}
+                canDelete={doomed.length > 0}
+                onDeleteRow={() => remove(doomed)}
+                status={status}
+              />
+              <div
+                id="engagement-sheet"
+                className="sheet-paper bg-white p-1.5 pb-3 text-black sm:p-6"
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onClick={onClick}
+                onKeyDown={onKeyDown}
+              >
+                <div data-cell={sheet.title.key} className="sheet-title" style={{ "--fit-space": sheet.scale.page.space } as CSSProperties}>
+                  {draw(sheet.title)}
+                </div>
+                {isEmpty ? (
+                  <p className="py-6 text-center text-sm">Nothing left upcoming. Past entries are below.</p>
+                ) : (
+                  <SheetTable sheet={sheet} draw={draw} />
+                )}
               </div>
-              {isEmpty ? (
-                <p className="py-6 text-center text-sm">Nothing left upcoming. Past entries are below.</p>
-              ) : (
-                <SheetTable sheet={sheet} draw={draw} />
-              )}
+              <p className="no-print mt-2 text-sm text-muted">
+                Select any text to edit it. Enter starts a new line and Tab goes to the next cell. Drag across cells to format them together.{" "}
+                {isOverfull(sheet, measureByTable)
+                  ? "There is too much here for one page, even at the smallest size."
+                  : isShrunk(sheet)
+                    ? "Text is made smaller on the printed page, from the bottom up, so that everything fits on one page."
+                    : "Everything fits on one page at full size."}
+              </p>
             </div>
-            <p className="no-print mt-2 text-sm text-muted">
-              Select any text to edit it. Enter starts a new line and Tab goes to the next cell. Drag across cells to format them together.{" "}
-              {isOverfull(sheet, measureByTable)
-                ? "There is too much here for one page, even at the smallest size."
-                : isShrunk(sheet)
-                  ? "Text is made smaller on the printed page, from the bottom up, so that everything fits on one page."
-                  : "Everything fits on one page at full size."}
-            </p>
-          </div>
-        )}
+          )}
 
-        {past.length > 0 && (
-          <div className="no-print mt-4">
-            <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
-              <History className="h-4 w-4" aria-hidden />
-              {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
-            </button>
-            {showPast && <PastSheet past={past} onOpen={(entry) => setDetailsId(entry.id)} />}
-          </div>
-        )}
-      </div>
+          {past.length > 0 && (
+            <div className="no-print mt-4">
+              <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
+                <History className="h-4 w-4" aria-hidden />
+                {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
+              </button>
+              {showPast && <PastSheet past={past} onOpen={(entry) => setShownId(entry.id)} />}
+            </div>
+          )}
+        </div>
+      )}
 
-      {details && <EngagementDetails key={details.id} entry={details} onClose={() => setDetailsId(null)} />}
+      {/* One panel at a time. Closing the people goes back to the meeting they were opened from. */}
+      {peopled ? (
+        <PeopleEditor key={peopled.id} entry={peopled} onClose={() => setPeopleId(null)} />
+      ) : details ? (
+        <EngagementDetails key={details.id} entry={details} onClose={() => setDetailsId(null)} />
+      ) : (
+        shown &&
+        tab !== "history" && (
+          <MeetingPanel
+            entry={shown}
+            onClose={() => setShownId(null)}
+            onEditPeople={() => setPeopleId(shown.id)}
+            onEdit={() => {
+              setShownId(null);
+              setDetailsId(shown.id);
+            }}
+          />
+        )
+      )}
     </div>
   );
 }
@@ -586,7 +698,7 @@ function PastSheet({ past, onOpen }: { past: Engagement[]; onOpen: (entry: Engag
     const text = <SheetText text={cell.text} base={cell.base} />;
     const common = { className: `${className} whitespace-pre-wrap break-words`, style: baseStyle(cell.base) };
     return entry ? (
-      <button type="button" {...common} className={`${common.className} block w-full hover:underline`} aria-label={`Edit ${entry.subject}`} onClick={() => onOpen(entry)}>
+      <button type="button" {...common} className={`${common.className} block w-full hover:underline`} aria-label={`Show ${entry.subject}`} onClick={() => onOpen(entry)}>
         {text}
       </button>
     ) : (

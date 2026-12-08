@@ -1,5 +1,8 @@
 import { Redis } from "@upstash/redis";
+import { todayISO } from "./dates";
 import { mergeEngagement, mergeSheet, withoutDuplicates } from "./engagement-logic";
+import { snapshotOf } from "./history";
+import { peopleCount } from "./people";
 import { blankTask } from "./task-logic";
 import type {
   Engagement,
@@ -9,6 +12,7 @@ import type {
   SheetChange,
   SheetFormat,
   SheetPatch,
+  SheetSnapshot,
   Task,
   Urgency,
 } from "./types";
@@ -23,7 +27,7 @@ function namespace(): string {
 }
 
 const NS = namespace();
-const indexKey = (kind: Kind) => `${NS}:${kind === "push" ? "push" : `${kind}s`}:index`;
+const indexKey = (kind: Kind) => `${NS}:${kind === "push" || kind === "history" ? kind : `${kind}s`}:index`;
 const itemKey = (kind: Kind, id: string) => `${NS}:${kind}:${id}`;
 
 // Supports both a standalone Upstash account and Vercel's marketplace integration (KV_* names).
@@ -31,12 +35,13 @@ const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_U
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const redis = redisUrl && redisToken ? new Redis({ url: redisUrl, token: redisToken }) : null;
 
-type Kind = "task" | "push" | "engagement" | "sheet";
+type Kind = "task" | "push" | "engagement" | "sheet" | "history";
 type Records = {
   task: Task;
   push: PushSubscriptionRecord;
   engagement: Engagement;
   sheet: SheetFormat & { id: string };
+  history: SheetSnapshot;
 };
 type MemStore = { [K in Kind]: Map<string, Records[K]> };
 
@@ -46,6 +51,7 @@ const mem: MemStore = (globalForMem.__taskManagerStore ??= {
   push: new Map(),
   engagement: new Map(),
   sheet: new Map(),
+  history: new Map(),
 });
 
 if (!redis) {
@@ -105,6 +111,8 @@ function upgradeEngagement(raw: Engagement): Engagement {
     tone: raw.tone ?? "normal",
     venue: raw.venue ?? "",
     footer: raw.footer ?? false,
+    contacts: raw.contacts ?? [],
+    attendees: raw.attendees ?? [],
     deletedAt: raw.deletedAt ?? null,
   };
 }
@@ -156,7 +164,8 @@ export async function listAllEngagements(): Promise<Engagement[]> {
   const live = all
     .filter((engagement) => !engagement.deletedAt)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  const kept = new Set(withoutDuplicates(live));
+  // The copy with people noted on it is the one to keep.
+  const kept = new Set(withoutDuplicates([...live].sort((a, b) => peopleCount(b) - peopleCount(a))));
   const now = new Date().toISOString();
   const extra = live.filter((engagement) => !kept.has(engagement)).map((engagement) => ({ ...engagement, deletedAt: now, updatedAt: now }));
   if (extra.length === 0) return all;
@@ -214,6 +223,18 @@ export async function saveSheetChange(change: SheetChange): Promise<void> {
     ...change.entries.map(({ id, patch }) => updateEngagement(id, patch)),
     change.sheet && updateSheetFormat(change.sheet),
   ]);
+}
+
+// ---- Each day's sheet ----
+
+/** Keeps the sheet as it stands as today's copy. Called after every change, so the last one of the day stays. */
+export async function recordSheet(today: string = todayISO()): Promise<void> {
+  const [engagements, format] = await Promise.all([listEngagements(), getSheetFormat()]);
+  await writeMany("history", [{ ...snapshotOf(engagements, format, today), savedAt: new Date().toISOString() }]);
+}
+
+export async function listSnapshots(): Promise<SheetSnapshot[]> {
+  return (await readAll("history")).map((snapshot) => ({ ...snapshot, entries: snapshot.entries.map(upgradeEngagement) }));
 }
 
 // ---- Push subscriptions ----

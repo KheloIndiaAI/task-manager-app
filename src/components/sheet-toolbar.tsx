@@ -20,6 +20,7 @@ import {
   Trash2,
   Underline,
   Undo2,
+  UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import { ALIGNMENTS, SHEET_FONTS, type Alignment, type SheetFont, type StylePatch } from "@/lib/rich-text";
@@ -72,7 +73,7 @@ function Tool({
       title={label}
       aria-label={label}
       aria-pressed={pressed}
-      className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md lg:w-8 text-ink transition-colors enabled:hover:bg-raised disabled:opacity-35 aria-expanded:bg-accent-soft aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
+      className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md lg:w-7.5 text-ink transition-colors enabled:hover:bg-raised disabled:opacity-35 aria-expanded:bg-accent-soft aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
       {...props}
     >
       <Icon className="h-4.5 w-4.5" aria-hidden />
@@ -95,6 +96,8 @@ export interface SheetToolbarProps {
   canUndo: boolean;
   canRedo: boolean;
   hasRow: boolean;
+  /** False for footer lines, which are not meetings. */
+  hasMeeting: boolean;
   canDelete: boolean;
   onUndo: () => void;
   onRedo: () => void;
@@ -106,6 +109,7 @@ export interface SheetToolbarProps {
   onSelectAll: () => void;
   onAddRow: () => void;
   onDetails: () => void;
+  onPeople: () => void;
   onDeleteRow: () => void;
   status: ReactNode;
 }
@@ -116,6 +120,7 @@ export function SheetToolbar({
   canUndo,
   canRedo,
   hasRow,
+  hasMeeting,
   canDelete,
   onUndo,
   onRedo,
@@ -127,6 +132,7 @@ export function SheetToolbar({
   onSelectAll,
   onAddRow,
   onDetails,
+  onPeople,
   onDeleteRow,
   status,
 }: SheetToolbarProps) {
@@ -207,6 +213,7 @@ export function SheetToolbar({
         </Group>
         <Group>
           <Tool icon={BetweenHorizontalStart} label="Add a row below" disabled={!hasRow} onClick={onAddRow} />
+          <Tool icon={UserPlus} label="Contact and attendees" disabled={!hasMeeting} onClick={onPeople} />
           <Tool icon={SlidersHorizontal} label="Date, time and type" disabled={!hasRow} onClick={onDetails} />
           <Tool icon={Trash2} label="Delete row" disabled={!canDelete} onClick={onDeleteRow} />
         </Group>

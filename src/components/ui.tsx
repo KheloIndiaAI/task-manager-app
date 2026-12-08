@@ -89,6 +89,8 @@ export function Sheet({
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    // Opening a dialog focuses its first button, so a field to be typed in straight away asks for it here.
+    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => dialog?.close();
   }, []);
 

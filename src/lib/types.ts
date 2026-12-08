@@ -73,6 +73,15 @@ export interface Suggestion {
   reason: string | null;
 }
 
+/** Someone to do with a meeting: who it is with, or who attends. */
+export interface Person {
+  name: string;
+  /** Designation or organisation. */
+  role?: string;
+  phone?: string;
+  email?: string;
+}
+
 /** A calendar entry: a meeting, call, event or trip with a time and a place, not an action item. */
 export interface Engagement {
   id: string;
@@ -87,6 +96,9 @@ export interface Engagement {
   sourceQuote: string | null;
   /** Typed after the word "Footer": shown, worded as given, in the grey box under the table. */
   footer: boolean;
+  /** The people to be met, with how to reach them. Kept in the app only: never printed or downloaded. */
+  contacts: Person[];
+  attendees: Person[];
   /** How the fields above are laid out on the sheet. Ignored for a field whose words have since changed. */
   format?: EngagementFormat;
   deletedAt: string | null;
@@ -119,6 +131,15 @@ export interface SheetPatch {
 export interface SheetChange {
   entries: { id: string; patch: Partial<NewEngagement> }[];
   sheet?: SheetPatch;
+}
+
+/** The sheet as it last stood on one day. */
+export interface SheetSnapshot {
+  /** That day, YYYY-MM-DD. */
+  id: string;
+  savedAt: string;
+  entries: Engagement[];
+  format: SheetFormat;
 }
 
 export interface PushSubscriptionRecord {

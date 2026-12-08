@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { todayISO } from "@/lib/dates";
 import { broadcastNotification, pushConfigured } from "@/lib/push";
-import { listAllTasks, purgeTask } from "@/lib/storage";
+import { listAllTasks, purgeTask, recordSheet } from "@/lib/storage";
 import { compareTasks } from "@/lib/task-logic";
 
 export const maxDuration = 30;
@@ -13,6 +13,9 @@ export async function GET(req: NextRequest) {
   if (!cronSecret || req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // And one on which it isn't opened at all.
+  await recordSheet();
 
   const all = await listAllTasks();
   const expired = all.filter((t) => t.deletedAt && Date.now() - Date.parse(t.deletedAt) > KEEP_DELETED_MS);

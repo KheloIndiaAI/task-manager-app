@@ -1,0 +1,336 @@
+"use client";
+
+import { useMemo, useState, type ReactNode } from "react";
+import { CalendarDays, Check, ChevronDown, Clock, Copy, Mail, MapPin, Pencil, Phone, Plus, UserPlus, Users, X } from "lucide-react";
+import { dayLabel } from "@/lib/engagement-sheet";
+import { directory, readNames, tidyPeople } from "@/lib/people";
+import type { Engagement, Person } from "@/lib/types";
+import { useApp } from "./app-provider";
+import { btn, field, Sheet } from "./ui";
+
+function Avatar({ name }: { name: string }) {
+  const hue = [...name.toLowerCase()].reduce((sum, letter) => sum + letter.charCodeAt(0) * 37, 0) % 360;
+  const initials = name
+    .split(/\s+/)
+    .filter((word) => !/^(mr|mrs|ms|dr|shri|smt)\.?$/i.test(word))
+    .slice(0, 2)
+    .map((word) => [...word][0])
+    .join("");
+  return (
+    <span
+      aria-hidden
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold uppercase text-white"
+      style={{ background: `hsl(${hue} 45% 45%)` }}
+    >
+      {initials || [...name][0]}
+    </span>
+  );
+}
+
+// ---- Looking ----
+
+const asText = (person: Person) => [person.name, person.role, person.phone, person.email].filter(Boolean).join(", ");
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={btn.icon}
+      aria-label={label}
+      title={label}
+      onClick={async () => {
+        await navigator.clipboard?.writeText(text).catch(() => {});
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      {copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
+    </button>
+  );
+}
+
+function PersonCard({ person }: { person: Person }) {
+  return (
+    <li className="flex items-start gap-3 rounded-xl border border-line p-3">
+      <Avatar name={person.name} />
+      <div className="min-w-0 flex-1">
+        <p className="break-words font-medium">{person.name}</p>
+        {person.role && <p className="break-words text-sm text-muted">{person.role}</p>}
+        <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
+          {person.phone && (
+            <a className="inline-flex min-h-9 items-center gap-1.5 text-accent underline-offset-4 hover:underline" href={`tel:${person.phone.replace(/[^+\d]/g, "")}`}>
+              <Phone className="h-4 w-4" aria-hidden /> {person.phone}
+            </a>
+          )}
+          {person.email && (
+            <a className="inline-flex min-h-9 min-w-0 items-center gap-1.5 break-all text-accent underline-offset-4 hover:underline" href={`mailto:${person.email}`}>
+              <Mail className="h-4 w-4 shrink-0" aria-hidden /> {person.email}
+            </a>
+          )}
+        </div>
+      </div>
+      <CopyButton text={asText(person)} label={`Copy ${person.name}'s details`} />
+    </li>
+  );
+}
+
+function Detail({ icon: Icon, children }: { icon: typeof Clock; children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 text-sm">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
+  );
+}
+
+/** Everything about one meeting. Without the two actions it can only be read, as in the history. */
+export function MeetingPanel({
+  entry,
+  onClose,
+  onEditPeople,
+  onEdit,
+}: {
+  entry: Engagement;
+  onClose: () => void;
+  onEditPeople?: () => void;
+  onEdit?: () => void;
+}) {
+  const contacts = entry.contacts ?? [];
+  const attendees = entry.attendees ?? [];
+  const nobody = contacts.length === 0 && attendees.length === 0;
+  return (
+    <Sheet title="Meeting" onClose={onClose}>
+      <div className="space-y-2">
+        <p className="text-base font-semibold">{entry.subject}</p>
+        {entry.date && <Detail icon={CalendarDays}>{dayLabel(entry.date, entry.endDate)}</Detail>}
+        {entry.time && <Detail icon={Clock}>{entry.time}</Detail>}
+        {entry.venue && <Detail icon={MapPin}>{entry.venue}</Detail>}
+      </div>
+
+      {contacts.length > 0 && (
+        <section className="mt-5">
+          <h3 className="mb-2 text-sm font-semibold">Contact</h3>
+          <ul className="space-y-2">
+            {contacts.map((person, index) => (
+              <PersonCard key={index} person={person} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {attendees.length > 0 && (
+        <section className="mt-5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Attendees ({attendees.length})</h3>
+            <CopyButton text={attendees.map(asText).join("\n")} label="Copy the list of attendees" />
+          </div>
+          <ul className="space-y-2">
+            {attendees.map((person, index) => (
+              <PersonCard key={index} person={person} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {nobody && <p className="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">No contact or attendees added.</p>}
+
+      {(onEditPeople || onEdit) && (
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+          {onEditPeople && (
+            <button type="button" className={`${btn.primary} min-h-11`} onClick={onEditPeople}>
+              <UserPlus className="h-4 w-4" aria-hidden /> {nobody ? "Add contact or attendees" : "Edit people"}
+            </button>
+          )}
+          {onEdit && (
+            <button type="button" className={`${btn.secondary} min-h-11`} onClick={onEdit}>
+              <Pencil className="h-4 w-4" aria-hidden /> Edit meeting
+            </button>
+          )}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+// ---- Editing ----
+
+type Row = Person & { key: number; open: boolean };
+
+let rowKey = 0;
+const row = (person: Person, open: boolean): Row => ({ ...person, key: rowKey++, open });
+
+function PersonFields({
+  person,
+  label,
+  known,
+  onChange,
+  onRemove,
+  autoFocus,
+}: {
+  person: Row;
+  label: string;
+  known: Person[];
+  onChange: (person: Row) => void;
+  onRemove: () => void;
+  autoFocus?: boolean;
+}) {
+  /** A name that has been written before brings its number and the rest with it. */
+  const rename = (name: string) => {
+    const match = known.find((item) => item.name.toLowerCase() === name.trim().toLowerCase());
+    if (!match) return onChange({ ...person, name });
+    onChange({ ...person, name, role: person.role || match.role, phone: person.phone || match.phone, email: person.email || match.email });
+  };
+  const input = (key: "role" | "phone" | "email", placeholder: string, type = "text") => (
+    <input
+      type={type}
+      className={field}
+      aria-label={`${label} ${key === "role" ? "designation or organisation" : key}`}
+      placeholder={placeholder}
+      value={person[key] ?? ""}
+      onChange={(event) => onChange({ ...person, [key]: event.target.value })}
+    />
+  );
+  return (
+    <li className="space-y-2 rounded-xl border border-line p-2">
+      <div className="flex items-center gap-1">
+        <input
+          className={field}
+          aria-label={`${label} name`}
+          placeholder="Name"
+          list="known-people"
+          autoComplete="off"
+          data-autofocus={autoFocus || undefined}
+          value={person.name}
+          onChange={(event) => rename(event.target.value)}
+        />
+        <button
+          type="button"
+          className={btn.icon}
+          aria-label={`${person.open ? "Hide" : "Show"} phone and email for ${person.name || label}`}
+          aria-expanded={person.open}
+          title="Phone, email and designation"
+          onClick={() => onChange({ ...person, open: !person.open })}
+        >
+          <ChevronDown className={`h-4 w-4 transition-transform ${person.open ? "rotate-180" : ""}`} aria-hidden />
+        </button>
+        <button type="button" className={btn.icon} aria-label={`Remove ${person.name || label}`} title="Remove" onClick={onRemove}>
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
+      {person.open && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {input("phone", "Phone", "tel")}
+          {input("email", "Email", "email")}
+          <div className="sm:col-span-2">{input("role", "Designation or organisation")}</div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+const clean = (rows: Row[]) => tidyPeople(rows);
+
+/** Who a meeting is with and who attends. Whatever is typed is saved when the panel is closed. */
+export function PeopleEditor({ entry, onClose }: { entry: Engagement; onClose: () => void }) {
+  const { engagements, saveSheet } = useApp();
+  const known = useMemo(() => directory(engagements), [engagements]);
+  // A blank contact is ready to type into; left blank, it is not saved.
+  const [contacts, setContacts] = useState<Row[]>(() =>
+    (entry.contacts?.length ? entry.contacts : [{ name: "" }]).map((person) => row(person, true))
+  );
+  const [attendees, setAttendees] = useState<Row[]>(() => (entry.attendees ?? []).map((person) => row(person, false)));
+  const [names, setNames] = useState("");
+
+  const addNames = () => {
+    const added = readNames(names).map((person) => row({ ...known.find((item) => item.name.toLowerCase() === person.name.toLowerCase()), ...person }, false));
+    if (added.length > 0) setAttendees((list) => [...list, ...added]);
+    setNames("");
+  };
+
+  const done = () => {
+    const patch = { contacts: clean(contacts).slice(0, 20), attendees: tidyPeople([...attendees, ...readNames(names)]).slice(0, 100) };
+    const before = { contacts: tidyPeople(entry.contacts ?? []), attendees: tidyPeople(entry.attendees ?? []) };
+    if (JSON.stringify(patch) !== JSON.stringify(before)) saveSheet({ entries: [{ id: entry.id, patch }] });
+    onClose();
+  };
+
+  const change = (set: typeof setContacts, person: Row) => set((list) => list.map((item) => (item.key === person.key ? person : item)));
+  const drop = (set: typeof setContacts, person: Row) => set((list) => list.filter((item) => item.key !== person.key));
+
+  return (
+    <Sheet title="Contact and attendees" onClose={done}>
+      <p className="mb-4 line-clamp-2 text-sm text-muted">
+        {entry.subject}
+        {entry.date && ` · ${dayLabel(entry.date, entry.endDate)}`}
+      </p>
+      <datalist id="known-people">
+        {known.map((person) => (
+          <option key={person.name} value={person.name}>
+            {[person.role, person.phone].filter(Boolean).join(" · ")}
+          </option>
+        ))}
+      </datalist>
+
+      <section>
+        <h3 className="mb-2 text-sm font-semibold">Contact person</h3>
+        <ul className="space-y-2">
+          {contacts.map((person, index) => (
+            <PersonFields
+              key={person.key}
+              label="Contact"
+              person={person}
+              known={known}
+              autoFocus={index === 0 && !person.name}
+              onChange={(next) => change(setContacts, next)}
+              onRemove={() => drop(setContacts, person)}
+            />
+          ))}
+        </ul>
+        <button type="button" className={`${btn.ghost} mt-1`} onClick={() => setContacts((list) => [...list, row({ name: "" }, true)])}>
+          <Plus className="h-4 w-4" aria-hidden /> Another contact
+        </button>
+      </section>
+
+      <section className="mt-4">
+        <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+          <Users className="h-4 w-4" aria-hidden /> Attendees{attendees.length > 0 && ` (${attendees.length})`}
+        </h3>
+        <ul className="space-y-2">
+          {attendees.map((person) => (
+            <PersonFields
+              key={person.key}
+              label="Attendee"
+              person={person}
+              known={known}
+              onChange={(next) => change(setAttendees, next)}
+              onRemove={() => drop(setAttendees, person)}
+            />
+          ))}
+        </ul>
+        <div className="mt-2 flex gap-2">
+          <input
+            className={field}
+            aria-label="Add attendees"
+            placeholder="Type a name, or several with commas"
+            list="known-people"
+            autoComplete="off"
+            value={names}
+            onChange={(event) => setNames(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              addNames();
+            }}
+          />
+          <button type="button" className={btn.secondary} onClick={addNames} disabled={!names.trim()}>
+            Add
+          </button>
+        </div>
+      </section>
+
+      <button type="button" className={`${btn.primary} mt-5 min-h-11 w-full`} onClick={done}>
+        Done
+      </button>
+      <p className="mt-2 text-center text-xs text-muted">These stay in the app. They are never printed or downloaded.</p>
+    </Sheet>
+  );
+}

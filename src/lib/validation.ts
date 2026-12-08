@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isRealDate } from "./dates";
+import { PERSON_LIMITS } from "./people";
 import { ALIGNMENTS, MAX_FONT_SIZE, MAX_LINES, MIN_FONT_SIZE, SHEET_FONTS } from "./rich-text";
 
 const levelSchema = z.enum(["low", "medium", "high", "critical"]);
@@ -14,6 +15,15 @@ const engagementToneSchema = z.enum(["normal", "flag", "travel", "social"]);
 const timeSchema = z.string().trim().max(100).nullable();
 const subjectSchema = z.string().trim().min(1, "subject is required").max(550);
 const venueSchema = z.string().trim().max(250);
+
+const personSchema = z.object({
+  name: z.string().trim().min(1, "a person needs a name").max(PERSON_LIMITS.name),
+  role: z.string().trim().max(PERSON_LIMITS.role).optional(),
+  phone: z.string().trim().max(PERSON_LIMITS.phone).optional(),
+  email: z.string().trim().max(PERSON_LIMITS.email).optional(),
+});
+const contactsSchema = z.array(personSchema).max(20);
+const attendeesSchema = z.array(personSchema).max(100);
 
 const colorSchema = z.string().regex(/^#[0-9a-f]{6}$/, "must be a colour such as #1c4587");
 const richTextSchema = z
@@ -86,6 +96,8 @@ export const patchEngagementSchema = z
     venue: venueSchema,
     tone: engagementToneSchema,
     footer: z.boolean(),
+    contacts: contactsSchema,
+    attendees: attendeesSchema,
     format: formatSchema,
     deletedAt: z.null(),
   })
@@ -113,6 +125,8 @@ export const sheetChangeSchema = z.object({
             venue: venueSchema,
             tone: engagementToneSchema,
             footer: z.boolean(),
+            contacts: contactsSchema,
+            attendees: attendeesSchema,
             format: formatSchema,
             deletedAt: z.iso.datetime().nullable(),
           })

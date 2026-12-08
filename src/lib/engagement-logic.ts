@@ -11,6 +11,8 @@ export function blankEngagement(subject: string): NewEngagement {
     noteId: null,
     sourceQuote: null,
     footer: false,
+    contacts: [],
+    attendees: [],
     deletedAt: null,
   };
 }

@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { addFromText } from "@/lib/engagement-capture";
 import { GroqError } from "@/lib/groq";
+import { recordSheet } from "@/lib/storage";
 import { captureSchema, formatZodError } from "@/lib/validation";
 
 // Long text is read in parts, one AI request each.
@@ -14,6 +15,7 @@ export async function POST(req: NextRequest) {
   }
   try {
     const { added, skipped } = await addFromText(parsed.data.text);
+    after(() => recordSheet());
     return NextResponse.json({ engagements: added, skipped }, { status: 201 });
   } catch (err) {
     console.error("[engagements] reading text failed:", err);

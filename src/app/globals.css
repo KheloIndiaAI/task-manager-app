@@ -240,3 +240,32 @@ dialog.sheet[open] {
     -webkit-print-color-adjust: exact;
   }
 }
+
+/* Meetings on a sheet that is only being read open when pressed anywhere along their row. */
+@media screen {
+  .sheet-view tr:has([role="button"]) {
+    cursor: pointer;
+  }
+  .sheet-view tr:has([role="button"]):hover > td {
+    background-color: rgb(26 115 232 / 0.08);
+  }
+  .sheet-view .sheet-cell {
+    cursor: inherit;
+  }
+  .sheet-hit {
+    background: #fff3a3;
+  }
+  /* The button to note people on a meeting appears with the pointer. Touch screens use the toolbar. */
+  .people-add {
+    opacity: 0;
+  }
+  tr:hover .people-add,
+  .people-add:focus-visible {
+    opacity: 1;
+  }
+}
+@media screen and (hover: none) {
+  .people-add {
+    display: none;
+  }
+}

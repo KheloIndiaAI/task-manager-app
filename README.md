@@ -5,13 +5,25 @@ format, ready to print or download as PDF, Word or a 4K image.
 
 ## How it works
 
-The app is one page: the sheet, with a panel to add from beside it (above it on a phone).
+The sheet has three tabs, and the app reopens on the one last used:
+
+- **View** shows the sheet on its own. Select a meeting to see its date, time, venue, contact and
+  attendees, with buttons to call, email or copy.
+- **Edit** has the sheet and a panel to add from beside it (above it on a phone).
+- **History** shows the sheet of any earlier day, to read or print, and searches past meetings by
+  subject, venue, date or person.
+
+In the Edit tab:
 
 1. **Add.** Type or paste a note, record one, or drop in an audio file. What is heard fills the text box
    so it can be checked first.
 2. **Add to sheet.** The AI picks out each meeting, call or trip with its date, time and venue, and adds
    it to the sheet straight away. Undo takes it off again. Nothing else from the note is kept.
 3. **Edit.** Select any text on the sheet to change or format it, including a date.
+4. **People.** Point at a meeting and press the person button, or select it and use the same button in
+   the toolbar, to note a contact (phone, email, designation) and attendees. Several names can be typed
+   at once with commas, and someone noted before brings their details along. They stay in the app: the
+   printed sheet and the downloads never include them.
 
 What the sheet does on its own:
 
@@ -32,7 +44,10 @@ What the sheet does on its own:
   and page number, and with room to spare the sheet is enlarged to fill the page: larger text, the date
   column widening with it, then taller days. The PDF, Word and image downloads aren't enlarged.
 - **No repeats.** The same meeting (same days, time, subject and venue, whatever the capitals or
-  spacing) is added only once. Copies saved before this check are deleted, keeping the first.
+  spacing) is added only once. Copies saved before this check are deleted, keeping the first, or the
+  one with people noted on it.
+- **History.** A copy of the day's sheet is kept as it changes, and by the daily job. Days from before
+  this show only that day's own meetings. Contacts and attendees shown there are the latest ones.
 
 ## Stack
 
