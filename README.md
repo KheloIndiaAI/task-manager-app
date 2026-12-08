@@ -13,6 +13,11 @@ The sheet has three tabs, and the app reopens on the one last used:
 - **History** shows the sheet of any earlier day, to read or print, and searches past meetings by
   subject, venue, date or person.
 
+**On a phone** the tabs are at the bottom of the screen. Meetings show as a list, with a button to call
+the contact in View and one to add people in Edit; tapping a meeting in Edit opens its form. A **Sheet**
+switch shows the page as it prints, where text and formatting can be edited in place. Share holds the
+downloads and Print, and a panel can be closed by pulling it down.
+
 In the Edit tab:
 
 1. **Add.** Type or paste a note, record one, or drop in an audio file. What is heard fills the text box

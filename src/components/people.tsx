@@ -6,7 +6,7 @@ import { dayLabel } from "@/lib/engagement-sheet";
 import { directory, readNames, tidyPeople } from "@/lib/people";
 import type { Engagement, Person } from "@/lib/types";
 import { useApp } from "./app-provider";
-import { btn, field, Sheet } from "./ui";
+import { btn, field, Sheet, sheetFooter } from "./ui";
 
 function Avatar({ name }: { name: string }) {
   const hue = [...name.toLowerCase()].reduce((sum, letter) => sum + letter.charCodeAt(0) * 37, 0) % 360;
@@ -59,12 +59,12 @@ function PersonCard({ person }: { person: Person }) {
         {person.role && <p className="break-words text-sm text-muted">{person.role}</p>}
         <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
           {person.phone && (
-            <a className="inline-flex min-h-9 items-center gap-1.5 text-accent underline-offset-4 hover:underline" href={`tel:${person.phone.replace(/[^+\d]/g, "")}`}>
+            <a className="inline-flex min-h-9 items-center gap-1.5 text-accent underline-offset-4 hover:underline pointer-coarse:min-h-11" href={`tel:${person.phone.replace(/[^+\d]/g, "")}`}>
               <Phone className="h-4 w-4" aria-hidden /> {person.phone}
             </a>
           )}
           {person.email && (
-            <a className="inline-flex min-h-9 min-w-0 items-center gap-1.5 break-all text-accent underline-offset-4 hover:underline" href={`mailto:${person.email}`}>
+            <a className="inline-flex min-h-9 min-w-0 items-center gap-1.5 break-all text-accent underline-offset-4 hover:underline pointer-coarse:min-h-11" href={`mailto:${person.email}`}>
               <Mail className="h-4 w-4 shrink-0" aria-hidden /> {person.email}
             </a>
           )}
@@ -134,14 +134,14 @@ export function MeetingPanel({
       {nobody && <p className="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">No contact or attendees added.</p>}
 
       {(onEditPeople || onEdit) && (
-        <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+        <div className={`${sheetFooter} flex flex-wrap gap-2`}>
           {onEditPeople && (
-            <button type="button" className={`${btn.primary} min-h-11`} onClick={onEditPeople}>
+            <button type="button" className={`${btn.primary} min-h-11 max-sm:flex-1`} onClick={onEditPeople}>
               <UserPlus className="h-4 w-4" aria-hidden /> {nobody ? "Add contact or attendees" : "Edit people"}
             </button>
           )}
           {onEdit && (
-            <button type="button" className={`${btn.secondary} min-h-11`} onClick={onEdit}>
+            <button type="button" className={`${btn.secondary} min-h-11 max-sm:flex-1`} onClick={onEdit}>
               <Pencil className="h-4 w-4" aria-hidden /> Edit meeting
             </button>
           )}
@@ -327,10 +327,12 @@ export function PeopleEditor({ entry, onClose }: { entry: Engagement; onClose: (
         </div>
       </section>
 
-      <button type="button" className={`${btn.primary} mt-5 min-h-11 w-full`} onClick={done}>
-        Done
-      </button>
-      <p className="mt-2 text-center text-xs text-muted">These stay in the app. They are never printed or downloaded.</p>
+      <p className="mt-4 text-center text-xs text-muted">These stay in the app. They are never printed or downloaded.</p>
+      <div className={sheetFooter}>
+        <button type="button" className={`${btn.primary} min-h-11 w-full`} onClick={done}>
+          Done
+        </button>
+      </div>
     </Sheet>
   );
 }

@@ -85,8 +85,8 @@ function Tool({
 }
 
 /** Tools that stay together when the toolbar wraps. */
-const Group = ({ children }: { children: ReactNode }) => (
-  <div className="mr-1 flex shrink-0 items-center gap-0.5 border-r border-line pr-1">{children}</div>
+const Group = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
+  <div className={`mr-1 flex shrink-0 items-center gap-0.5 border-r border-line pr-1 ${className}`}>{children}</div>
 );
 
 export interface SheetToolbarProps {
@@ -211,7 +211,8 @@ export function SheetToolbar({
           ))}
           <Tool icon={RemoveFormatting} label="Clear formatting" disabled={off} onClick={onClear} />
         </Group>
-        <Group>
+        {/* First on a phone, where the end of the toolbar is out of sight. */}
+        <Group className="max-sm:order-first">
           <Tool icon={BetweenHorizontalStart} label="Add a row below" disabled={!hasRow} onClick={onAddRow} />
           <Tool icon={UserPlus} label="Contact and attendees" disabled={!hasMeeting} onClick={onPeople} />
           <Tool icon={SlidersHorizontal} label="Date, time and type" disabled={!hasRow} onClick={onDetails} />

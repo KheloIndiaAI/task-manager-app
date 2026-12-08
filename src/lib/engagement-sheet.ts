@@ -51,7 +51,7 @@ export const SHEET_COLOR = {
   plain: "#ffffff",
 } as const;
 
-const SUBJECT_COLOR: Record<EngagementTone, string> = {
+export const SUBJECT_COLOR: Record<EngagementTone, string> = {
   normal: "#2f5496",
   flag: "#ff0000",
   travel: "#ff0000",

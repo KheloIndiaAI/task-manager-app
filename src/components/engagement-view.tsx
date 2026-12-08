@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useRouter } from "next/navigation";
-import { Eye, FileText, History, ImageDown, LogOut, Pencil, Printer, UserPlus, X } from "lucide-react";
+import { Download, Eye, FileText, History, ImageDown, LogOut, Pencil, Printer, UserPlus, X } from "lucide-react";
 import { todayISO } from "@/lib/dates";
 import { applyToEngagements, compareEngagements, isPast } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
@@ -14,10 +14,12 @@ import { fitSheet, isOverfull, isShrunk } from "@/lib/sheet-layout";
 import { measureByTable } from "@/lib/sheet-measure";
 import { peopleCount } from "@/lib/people";
 import type { Engagement, SheetChange } from "@/lib/types";
+import { Agenda } from "./agenda";
 import { useApp } from "./app-provider";
 import { CapturePanel } from "./capture-panel";
 import { EngagementDetails } from "./engagement-details";
 import { HistoryView } from "./history-view";
+import { LayoutSwitch } from "./layout-switch";
 import { MeetingPanel, PeopleEditor } from "./people";
 import { PeopleMark } from "./people-mark";
 import { ReadSheet, usePrinting } from "./read-sheet";
@@ -36,8 +38,8 @@ import { sheetFonts } from "./sheet-fonts";
 import { sheetGrid, SheetTable } from "./sheet-table";
 import { baseStyle, SheetText } from "./sheet-text";
 import { SheetToolbar } from "./sheet-toolbar";
-import { btn, Empty } from "./ui";
-import { setTab, useTab, type Tab } from "./use-tab";
+import { btn, Empty, Sheet } from "./ui";
+import { setTab, useLayout, useTab, type Tab } from "./use-tab";
 
 /** Today in the app's time zone, looked at once a minute, so that yesterday's entries drop off on their own. */
 function useToday(): string {
@@ -108,18 +110,20 @@ export function EngagementView() {
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [shownId, setShownId] = useState<string | null>(null);
   const [peopleId, setPeopleId] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const tab = useTab();
   const editingTab = tab === "edit";
+  // On a phone the meetings are a list unless the sheet is asked for. The sheet stays on the page for printing.
+  const asList = useLayout() === "list";
+  const sheetOnPhone = asList ? "max-sm:hidden print:block!" : "";
   const [showPast, setShowPast] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; spot: Spot | null; ranging: boolean } | null>(null);
 
   // Only while printing, the sheet is enlarged to take up the whole page. Downloads and the screen keep the usual sizes.
   const printing = usePrinting();
-  const sheet = useMemo(
-    () => fitSheet(sheetContent(engagements, sheetFormat, today), measureByTable, { fill: printing }),
-    [engagements, sheetFormat, today, printing]
-  );
+  const content = useMemo(() => sheetContent(engagements, sheetFormat, today), [engagements, sheetFormat, today]);
+  const sheet = useMemo(() => fitSheet(content, measureByTable, { fill: printing }), [content, printing]);
   const grid = useMemo(() => sheetGrid(sheet), [sheet]);
   const order = useMemo(() => [...new Set([sheet.title, ...sheet.headings, ...grid.flat(2)])], [sheet, grid]);
   const past = engagements.filter((entry) => isPast(entry, today)).sort(compareEngagements);
@@ -252,6 +256,7 @@ export function EngagementView() {
     if (next === tab) return;
     flushSync(close);
     setTab(next);
+    window.scrollTo(0, 0);
   };
 
   const latest = useRef({ commit, close, undo: () => {}, redo: () => {}, selectAll, selected, entry, isActive: false, editingTab });
@@ -368,7 +373,9 @@ export function EngagementView() {
     if (!key) close();
     else if (key !== open?.key) {
       const to = { x: event.clientX, y: event.clientY };
-      openAt(key, { from: drag.current ?? to, to });
+      const from = drag.current ?? to;
+      // A tap or click that hardly moved places the cursor. Without this a tap can select a letter, to be typed over.
+      openAt(key, { from: Math.hypot(from.x - to.x, from.y - to.y) < 6 ? to : from, to });
     }
   };
 
@@ -433,9 +440,9 @@ export function EngagementView() {
           type="button"
           aria-label={`Delete footer line: ${footer.subject}`}
           title="Delete this line"
-          // Always there on a touch screen, which has no pointer to show it with.
-          className={`no-print absolute -top-0.5 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-white text-danger shadow-sm focus-visible:opacity-100 group-hover:opacity-100 sm:-right-5 [@media(hover:none)]:opacity-100 ${
-            editing || selectedKeys.has(cell.key) ? "opacity-100" : "opacity-0"
+          // A touch screen has no pointer to show it with, so it appears with the line that was tapped.
+          className={`no-print absolute -top-0.5 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-white text-danger shadow-sm focus-visible:opacity-100 group-hover:opacity-100 sm:-right-5 pointer-coarse:-top-2 pointer-coarse:h-8 pointer-coarse:w-8 ${
+            editing || selectedKeys.has(cell.key) ? "opacity-100" : "opacity-0 [@media(hover:none)]:hidden"
           }`}
           onClick={(event) => {
             event.stopPropagation();
@@ -459,6 +466,45 @@ export function EngagementView() {
     if (!(await flushSheet())) return;
     const anchor = Object.assign(document.createElement("a"), { href: link, download: "" });
     anchor.click();
+  };
+
+  /** The three downloads and Print, as buttons of the given look. */
+  const files = (look: string, after?: () => void) => {
+    const link = (format: string, label: string, Icon: typeof FileText, title?: string) => (
+      <a
+        className={look}
+        href={`/api/engagements/export?format=${format}`}
+        download
+        title={title}
+        onClick={(event) => {
+          void onDownload(event);
+          after?.();
+        }}
+      >
+        <Icon className="h-4 w-4" aria-hidden /> {label}
+      </a>
+    );
+    return (
+      <>
+        {link("pdf", "PDF", FileText)}
+        {link("docx", "Word", FileText)}
+        {link("png", "Image", ImageDown, "A 4K picture (PNG) that stays sharp when zoomed in or cropped")}
+        <button
+          type="button"
+          className={look}
+          onClick={() => {
+            // The panel of buttons must be gone before the page is printed.
+            flushSync(() => {
+              close();
+              after?.();
+            });
+            window.print();
+          }}
+        >
+          <Printer className="h-4 w-4" aria-hidden /> Print
+        </button>
+      </>
+    );
   };
 
   const status =
@@ -489,20 +535,30 @@ export function EngagementView() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Engagement</h1>
           <div className="flex items-center gap-2">
-            <div role="tablist" aria-label="Sheet" className="flex gap-1 rounded-xl border border-line bg-raised p-1">
+            {/* On a phone the tabs are at the bottom of the screen, under the thumb. */}
+            <div
+              role="tablist"
+              aria-label="Sheet"
+              className="flex gap-1 rounded-xl border border-line bg-raised p-1 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:bg-surface max-sm:px-2 max-sm:pb-[max(0.375rem,env(safe-area-inset-bottom))] max-sm:pt-1.5"
+            >
               {TABS.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
                   aria-selected={tab === id}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:text-ink aria-selected:bg-surface aria-selected:text-accent-ink aria-selected:shadow-sm"
+                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:text-ink aria-selected:bg-surface aria-selected:text-accent-ink aria-selected:shadow-sm max-sm:min-h-12 max-sm:flex-1 max-sm:flex-col max-sm:gap-0.5 max-sm:text-xs max-sm:aria-selected:bg-accent-soft max-sm:aria-selected:shadow-none"
                   onClick={() => showTab(id)}
                 >
-                  <Icon className="h-4 w-4" aria-hidden /> {label}
+                  <Icon className="h-4 w-4 max-sm:h-5 max-sm:w-5" aria-hidden /> {label}
                 </button>
               ))}
             </div>
+            {tab !== "history" && !isEmpty && (
+              <button type="button" className={`${btn.secondary} sm:hidden`} onClick={() => setDownloading(true)}>
+                <Download className="h-4 w-4" aria-hidden /> Share
+              </button>
+            )}
             {authEnabled && (
               <button
                 type="button"
@@ -521,34 +577,9 @@ export function EngagementView() {
           </div>
         </div>
         {tab !== "history" && !isEmpty && (
-          <div className="flex flex-wrap justify-end gap-2">
-            <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=pdf" download onClick={onDownload}>
-              <FileText className="h-4 w-4 max-sm:hidden" aria-hidden /> PDF
-            </a>
-            <a className={`${btn.secondary} max-sm:px-2.5`} href="/api/engagements/export?format=docx" download onClick={onDownload}>
-              <FileText className="h-4 w-4 max-sm:hidden" aria-hidden /> Word
-            </a>
-            <a
-              className={`${btn.secondary} max-sm:px-2.5`}
-              href="/api/engagements/export?format=png"
-              download
-              onClick={onDownload}
-              title="A 4K picture (PNG) that stays sharp when zoomed in or cropped"
-            >
-              <ImageDown className="h-4 w-4 max-sm:hidden" aria-hidden /> Image
-            </a>
-            <button
-              type="button"
-              className={`${btn.secondary} max-sm:px-2.5`}
-              onClick={() => {
-                flushSync(close);
-                window.print();
-              }}
-            >
-              <Printer className="h-4 w-4 max-sm:hidden" aria-hidden /> Print
-            </button>
-          </div>
+          <div className="flex flex-wrap justify-end gap-2 max-sm:hidden">{files(`${btn.secondary}`)}</div>
         )}
+        {tab === "view" && !isEmpty && <LayoutSwitch />}
       </header>
 
       {tab === "history" && <HistoryView />}
@@ -574,8 +605,15 @@ export function EngagementView() {
             </Empty>
           ) : (
             <>
-              <ReadSheet sheet={sheet} entries={engagements} onOpen={(item) => setShownId(item.id)} />
-              <p className="no-print mt-2 text-center text-sm text-muted">Select a meeting to see its contact and attendees.</p>
+              {asList && (
+                <div className="no-print sm:hidden">
+                  <Agenda content={content} today={today} onOpen={(item) => setShownId(item.id)} />
+                </div>
+              )}
+              <div className={sheetOnPhone}>
+                <ReadSheet sheet={sheet} entries={engagements} onOpen={(item) => setShownId(item.id)} />
+                <p className="no-print mt-2 text-center text-sm text-muted">Select a meeting to see its contact and attendees.</p>
+              </div>
             </>
           )}
         </div>
@@ -593,66 +631,85 @@ export function EngagementView() {
               </p>
             </Empty>
           ) : (
-            <div ref={workspace}>
-              <SheetToolbar
-                look={look}
-                fill={days[0]?.fill ?? null}
-                canUndo={canUndoSheet || Boolean(openCell && editor?.can().undo())}
-                canRedo={canRedoSheet || Boolean(openCell && editor?.can().redo())}
-                hasRow={Boolean(entry)}
-                hasMeeting={Boolean(entry && !entry.footer)}
-                onPeople={() => entry && openPeople(entry.id)}
-                onUndo={undo}
-                onRedo={redo}
-                onStyle={(patch) => {
-                  if (openCell && editor) styleSelection(editor, patch);
-                  else changeSelected((text) => restyle(text, withDefaults(patch)));
-                  if (patch.size) warnIfFull();
-                }}
-                onStep={(change) => {
-                  if (openCell && editor) stepSelection(editor, openCell.base, change);
-                  else changeSelected((text, cell) => resize(text, (run) => resolveRun(run, cell.base).size, change));
-                  warnIfFull();
-                }}
-                onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
-                onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
-                onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.key, color])) } })}
-                onSelectAll={selectAll}
-                onAddRow={() => void addRow()}
-                onDetails={() => {
-                  close();
-                  setDetailsId(entry?.id ?? null);
-                }}
-                canDelete={doomed.length > 0}
-                onDeleteRow={() => remove(doomed)}
-                status={status}
-              />
-              <div
-                id="engagement-sheet"
-                className="sheet-paper bg-white p-1.5 pb-3 text-black sm:p-6"
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onClick={onClick}
-                onKeyDown={onKeyDown}
-              >
-                <div data-cell={sheet.title.key} className="sheet-title" style={{ "--fit-space": sheet.scale.page.space } as CSSProperties}>
-                  {draw(sheet.title)}
-                </div>
-                {isEmpty ? (
-                  <p className="py-6 text-center text-sm">Nothing left upcoming. Past entries are below.</p>
-                ) : (
-                  <SheetTable sheet={sheet} draw={draw} />
-                )}
+            <>
+              <div className="no-print mb-3 sm:hidden">
+                <LayoutSwitch onChange={() => flushSync(close)} />
               </div>
-              <p className="no-print mt-2 text-sm text-muted">
-                Select any text to edit it. Enter starts a new line and Tab goes to the next cell. Drag across cells to format them together.{" "}
-                {isOverfull(sheet, measureByTable)
-                  ? "There is too much here for one page, even at the smallest size."
-                  : isShrunk(sheet)
-                    ? "Text is made smaller on the printed page, from the bottom up, so that everything fits on one page."
-                    : "Everything fits on one page at full size."}
-              </p>
-            </div>
+              {asList && (
+                <div className="no-print sm:hidden">
+                  <Agenda
+                    content={content}
+                    today={today}
+                    onOpen={(item) => setDetailsId(item.id)}
+                    onPeople={(item) => openPeople(item.id)}
+                    onFooter={(item) => setDetailsId(item.id)}
+                  />
+                </div>
+              )}
+              <div ref={workspace} className={sheetOnPhone}>
+                <SheetToolbar
+                  look={look}
+                  fill={days[0]?.fill ?? null}
+                  canUndo={canUndoSheet || Boolean(openCell && editor?.can().undo())}
+                  canRedo={canRedoSheet || Boolean(openCell && editor?.can().redo())}
+                  hasRow={Boolean(entry)}
+                  hasMeeting={Boolean(entry && !entry.footer)}
+                  onPeople={() => entry && openPeople(entry.id)}
+                  onUndo={undo}
+                  onRedo={redo}
+                  onStyle={(patch) => {
+                    if (openCell && editor) styleSelection(editor, patch);
+                    else changeSelected((text) => restyle(text, withDefaults(patch)));
+                    if (patch.size) warnIfFull();
+                  }}
+                  onStep={(change) => {
+                    if (openCell && editor) stepSelection(editor, openCell.base, change);
+                    else changeSelected((text, cell) => resize(text, (run) => resolveRun(run, cell.base).size, change));
+                    warnIfFull();
+                  }}
+                  onAlign={(align) => (openCell && editor ? alignSelection(editor, align) : changeSelected((text) => realign(text, align)))}
+                  onClear={() => (openCell && editor ? clearSelection(editor) : changeSelected(clearFormatting))}
+                  onFill={(color) => save({ entries: [], sheet: { fills: Object.fromEntries(days.map((day) => [day.key, color])) } })}
+                  onSelectAll={selectAll}
+                  onAddRow={() => void addRow()}
+                  onDetails={() => {
+                    close();
+                    setDetailsId(entry?.id ?? null);
+                  }}
+                  canDelete={doomed.length > 0}
+                  onDeleteRow={() => remove(doomed)}
+                  status={status}
+                />
+                <div
+                  id="engagement-sheet"
+                  className="sheet-paper bg-white p-1.5 pb-3 text-black sm:p-6"
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onClick={onClick}
+                  onKeyDown={onKeyDown}
+                >
+                  <div data-cell={sheet.title.key} className="sheet-title" style={{ "--fit-space": sheet.scale.page.space } as CSSProperties}>
+                    {draw(sheet.title)}
+                  </div>
+                  {isEmpty ? (
+                    <p className="py-6 text-center text-sm">Nothing left upcoming. Past entries are below.</p>
+                  ) : (
+                    <SheetTable sheet={sheet} draw={draw} />
+                  )}
+                </div>
+                <p className="no-print mt-2 text-sm text-muted">
+                  <span className="pointer-coarse:hidden">
+                    Select any text to edit it. Enter starts a new line and Tab goes to the next cell. Drag across cells to format them together.
+                  </span>
+                  <span className="hidden pointer-coarse:inline">Tap any text to edit it, then use the buttons above.</span>{" "}
+                  {isOverfull(sheet, measureByTable)
+                    ? "There is too much here for one page, even at the smallest size."
+                    : isShrunk(sheet)
+                      ? "Text is made smaller on the printed page, from the bottom up, so that everything fits on one page."
+                      : "Everything fits on one page at full size."}
+                </p>
+              </div>
+            </>
           )}
 
           {past.length > 0 && (
@@ -665,6 +722,12 @@ export function EngagementView() {
             </div>
           )}
         </div>
+      )}
+
+      {downloading && (
+        <Sheet title="Download or print" onClose={() => setDownloading(false)}>
+          <div className="grid grid-cols-2 gap-3">{files(`${btn.secondary} min-h-14`, () => setDownloading(false))}</div>
+        </Sheet>
       )}
 
       {/* One panel at a time. Closing the people goes back to the meeting they were opened from. */}

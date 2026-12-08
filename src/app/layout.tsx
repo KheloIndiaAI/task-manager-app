@@ -16,6 +16,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // Where the browser can, the page shrinks when the keyboard opens, so panels stay above it.
+  interactiveWidget: "resizes-content",
   themeColor: "#f5f6fa",
   colorScheme: "light",
 };

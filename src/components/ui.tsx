@@ -72,6 +72,12 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
+/** The buttons at the end of a panel, kept in reach however long it is. */
+export const sheetFooter = "sticky bottom-0 -mx-4 -mb-6 mt-5 border-t border-line bg-surface px-4 py-3 sm:-mx-6 sm:px-6";
+
+/** How far a bottom sheet must be pulled down to close it. */
+const PULL = 90;
+
 /** A side panel on wide screens and a bottom sheet on phones. */
 export function Sheet({
   title,
@@ -98,6 +104,18 @@ export function Sheet({
     if (canClose()) onClose();
   };
 
+  // A bottom sheet can be pulled down by its title to close it.
+  const pull = useRef<{ from: number; by: number } | null>(null);
+  const slide = (by: number) => {
+    if (ref.current) ref.current.style.transform = by ? `translateY(${by}px)` : "";
+  };
+  const release = () => {
+    const by = pull.current?.by ?? 0;
+    pull.current = null;
+    slide(0);
+    if (by > PULL) tryClose();
+  };
+
   return (
     <dialog
       ref={ref}
@@ -112,12 +130,28 @@ export function Sheet({
         if (event.target === ref.current) tryClose();
       }}
     >
-      <div className="min-h-full px-4 pb-6 pt-3 sm:px-6">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" className={btn.icon} onClick={tryClose} aria-label="Close">
-            <X className="h-5 w-5" />
-          </button>
+      <div className="min-h-full px-4 pb-6 sm:px-6">
+        <div
+          className="sticky top-0 z-10 -mx-4 mb-1 bg-surface px-4 pb-2 pt-2 max-md:touch-none sm:-mx-6 sm:px-6 md:pt-3"
+          onTouchStart={(event) => {
+            if (!window.matchMedia("(max-width: 767px)").matches) return;
+            pull.current = { from: event.touches[0].clientY, by: 0 };
+          }}
+          onTouchMove={(event) => {
+            if (!pull.current) return;
+            pull.current.by = Math.max(0, event.touches[0].clientY - pull.current.from);
+            slide(pull.current.by);
+          }}
+          onTouchEnd={release}
+          onTouchCancel={release}
+        >
+          <span aria-hidden className="mx-auto mb-1 block h-1 w-10 rounded-full bg-line md:hidden" />
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">{title}</h2>
+            <button type="button" className={btn.icon} onClick={tryClose} aria-label="Close">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
         {children}
       </div>

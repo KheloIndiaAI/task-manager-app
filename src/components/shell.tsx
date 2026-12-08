@@ -16,13 +16,13 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <main className="min-w-0 px-3 pb-12 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6 md:pt-8 lg:px-8">
+      <main className="min-w-0 px-3 pb-12 max-sm:pb-28 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6 md:pt-8 lg:px-8">
         <div className="mx-auto max-w-[1400px]">{children}</div>
       </main>
 
       <div
         role="status"
-        className="no-print pointer-events-none fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30 flex justify-center px-4"
+        className="no-print pointer-events-none fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30 flex justify-center px-4 max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))]"
       >
         {toast && (
           <div

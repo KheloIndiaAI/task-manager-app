@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { ENGAGEMENT_TONE_LABEL, ENGAGEMENT_TONES, type Engagement, type EngagementTone, type NewEngagement } from "@/lib/types";
 import { useApp } from "./app-provider";
-import { btn, field, Sheet } from "./ui";
+import { btn, field, Sheet, sheetFooter } from "./ui";
 
 type Details = Pick<NewEngagement, "date" | "endDate" | "time" | "subject" | "venue" | "tone" | "footer">;
 
@@ -25,7 +25,7 @@ function Row({ label, className = "", children }: { label: string; className?: s
   );
 }
 
-function EngagementForm({ initial, onSave }: { initial: Details; onSave: (value: Details) => void }) {
+function EngagementForm({ initial, onSave, onDelete }: { initial: Details; onSave: (value: Details) => void; onDelete: () => void }) {
   const [draft, setDraft] = useState(initial);
   const edit = (change: Partial<Details>) => setDraft((value) => ({ ...value, ...change }));
 
@@ -97,14 +97,19 @@ function EngagementForm({ initial, onSave }: { initial: Details; onSave: (value:
           ))}
         </select>
       </Row>
-      <button
-        type="button"
-        className={`${btn.primary} min-h-11`}
-        disabled={!draft.subject.trim()}
-        onClick={() => onSave(tidyDetails(draft))}
-      >
-        Save
-      </button>
+      <div className={`${sheetFooter} flex gap-2`}>
+        <button
+          type="button"
+          className={`${btn.primary} min-h-11 flex-1`}
+          disabled={!draft.subject.trim()}
+          onClick={() => onSave(tidyDetails(draft))}
+        >
+          Save
+        </button>
+        <button type="button" className={`${btn.danger} min-h-11`} onClick={onDelete}>
+          <Trash2 className="h-4 w-4" aria-hidden /> Delete
+        </button>
+      </div>
     </div>
   );
 }
@@ -121,19 +126,11 @@ export function EngagementDetails({ entry, onClose }: { entry: Engagement; onClo
           saveSheet({ entries: [{ id, patch }] });
           onClose();
         }}
+        onDelete={() => {
+          onClose();
+          deleteEngagement(entry);
+        }}
       />
-      <div className="mt-4 border-t border-line pt-3">
-        <button
-          type="button"
-          className={btn.danger}
-          onClick={() => {
-            onClose();
-            deleteEngagement(entry);
-          }}
-        >
-          <Trash2 className="h-4 w-4" aria-hidden /> Delete
-        </button>
-      </div>
     </Sheet>
   );
 }

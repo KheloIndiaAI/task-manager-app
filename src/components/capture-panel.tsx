@@ -192,7 +192,7 @@ export function CapturePanel() {
       <textarea
         id="capture-text"
         ref={textbox}
-        rows={4}
+        rows={2}
         maxLength={60_000}
         value={text}
         aria-describedby="capture-tip"
@@ -207,7 +207,7 @@ export function CapturePanel() {
             void add();
           }
         }}
-        className={`${field} min-h-28 resize-y text-base leading-6 min-[960px]:min-h-40 min-[960px]:text-[15px]`}
+        className={`${field} min-h-20 resize-y text-base leading-6 sm:min-h-28 min-[960px]:min-h-40 min-[960px]:text-[15px]`}
       />
       <p id="capture-tip" className="-mt-1 text-xs leading-5 text-muted">
         Start a line with <span className="font-semibold text-ink">Footer</span> to put it in the grey box at the bottom of the

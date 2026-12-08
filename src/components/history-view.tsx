@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Printer, Search } from "lucide-react";
 import { formatDay } from "@/lib/dates";
 import { dayLabel, sheetContent } from "@/lib/engagement-sheet";
@@ -8,10 +8,13 @@ import { withPeople, type HistoryDay, type HistoryMatch } from "@/lib/history";
 import { fitSheet } from "@/lib/sheet-layout";
 import { measureByTable } from "@/lib/sheet-measure";
 import type { Engagement } from "@/lib/types";
+import { Agenda } from "./agenda";
 import { useApp } from "./app-provider";
+import { LayoutSwitch } from "./layout-switch";
 import { MeetingPanel, PeopleEditor } from "./people";
 import { ReadSheet, usePrinting } from "./read-sheet";
 import { btn, Empty, field } from "./ui";
+import { useLayout } from "./use-tab";
 
 interface DaySummary {
   date: string;
@@ -54,11 +57,24 @@ function DaySheet({
   onOpen: (entry: Engagement) => void;
 }) {
   const printing = usePrinting();
+  const { today } = useApp();
+  const asList = useLayout() === "list";
   const sheet = useMemo(
     () => fitSheet(sheetContent(day.entries, day.format, day.date), measureByTable, { fill: printing }),
     [day, printing]
   );
-  return <ReadSheet sheet={sheet} entries={entries} marked={marked} onOpen={onOpen} />;
+  return (
+    <>
+      {asList && (
+        <div className="no-print sm:hidden">
+          <Agenda content={sheetContent(entries, day.format, day.date)} today={today} marked={marked} onOpen={onOpen} />
+        </div>
+      )}
+      <div className={asList ? "max-sm:hidden print:block!" : ""}>
+        <ReadSheet sheet={sheet} entries={entries} marked={marked} onOpen={onOpen} />
+      </div>
+    </>
+  );
 }
 
 export function HistoryView() {
@@ -83,6 +99,16 @@ export function HistoryView() {
   const days = list.data?.days;
   const date = picked?.date ?? days?.[0]?.date ?? null;
   const opened = useJson<{ day: HistoryDay }>(date ? `/api/history/${date}` : null);
+
+  // Brings the day picked into the middle of the strip of days that narrower screens have, without moving the page.
+  const strip = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const days = strip.current;
+    const picked = days?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!days || !picked) return;
+    const from = picked.getBoundingClientRect().left - days.getBoundingClientRect().left;
+    days.scrollLeft += from - (days.clientWidth - picked.offsetWidth) / 2;
+  }, [date, query]);
 
   if (list.failed) return <Empty title="History couldn't be loaded">Check your connection and open this tab again.</Empty>;
   if (!days) return <p className="py-10 text-center text-sm text-muted">Loading history…</p>;
@@ -131,6 +157,7 @@ export function HistoryView() {
           />
         </label>
 
+        {/* Narrower screens show the days side by side, so that the sheet of the one picked is in view. */}
         <div className="mt-3 max-h-64 overflow-y-auto min-[960px]:max-h-[calc(100dvh-14rem)]">
           {query ? (
             !search.data ? (
@@ -162,12 +189,12 @@ export function HistoryView() {
               </ul>
             )
           ) : (
-            <ul className="space-y-1">
+            <ul ref={strip} className="flex gap-2 overflow-x-auto pb-1 min-[960px]:block min-[960px]:space-y-1 min-[960px]:overflow-visible min-[960px]:pb-0">
               {days.map((day) => (
-                <li key={day.date}>
+                <li key={day.date} className="shrink-0">
                   <button
                     type="button"
-                    className={row(day.date === date)}
+                    className={`${row(day.date === date)} max-[959px]:border max-[959px]:border-line`}
                     aria-current={day.date === date}
                     onClick={() => setPicked({ date: day.date, marked: null })}
                   >
@@ -186,7 +213,8 @@ export function HistoryView() {
 
       <div className="min-w-0">
         <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">{date && `Sheet of ${longDay(date)}`}</h2>
+          <h2 className="font-semibold max-sm:w-full">{date && `Sheet of ${longDay(date)}`}</h2>
+          <LayoutSwitch />
           <button type="button" className={btn.secondary} onClick={() => window.print()} disabled={!opened.data}>
             <Printer className="h-4 w-4" aria-hidden /> Print
           </button>

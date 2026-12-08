@@ -58,44 +58,37 @@ export function InstallPrompt() {
   if (offer === "none") return null;
 
   return (
+    // One slim row, so that it covers little of the page. On a phone it sits above the tabs.
     <section
       aria-label="Install Engage"
-      className="no-print animate-rise fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 mx-auto max-w-md rounded-2xl border border-line bg-surface p-4 shadow-xl"
+      className="no-print animate-rise fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-line bg-surface py-2 pl-3 pr-1 shadow-xl max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
     >
-      <div className="flex items-start gap-3">
-        <Image src="/icons/icon-192.png" alt="" width={44} height={44} className="shrink-0 rounded-xl" />
-        <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">Install Engage</h2>
-          {offer === "ready" ? (
-            <p className="mt-0.5 text-sm text-muted">Open the schedule from your home screen, like any other app.</p>
-          ) : (
-            <p className="mt-0.5 text-sm text-muted">
-              Tap <Share className="inline h-4 w-4 align-[-3px]" aria-label="Share" /> in the browser&apos;s toolbar, then{" "}
-              <span className="whitespace-nowrap font-medium text-ink">
-                Add to Home Screen <SquarePlus className="inline h-4 w-4 align-[-3px]" aria-hidden />
-              </span>
-              .
-            </p>
-          )}
-        </div>
-        <button type="button" aria-label="Not now" className={`${btn.icon} -mr-2 -mt-2`} onClick={notNow}>
-          <X className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
-      <div className="mt-3 flex justify-end gap-2">
-        <button type="button" className={btn.ghost} onClick={notNow}>
-          Not now
-        </button>
+      <Image src="/icons/icon-192.png" alt="" width={36} height={36} className="shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1">
+        <h2 className="text-sm font-semibold">Install Engage</h2>
         {offer === "ready" ? (
-          <button type="button" className={btn.primary} onClick={() => void promptInstall()}>
-            <Download className="h-4 w-4" aria-hidden /> Install
-          </button>
+          <p className="text-xs text-muted">Open it from your home screen.</p>
         ) : (
-          <button type="button" className={btn.primary} onClick={markInstalled}>
-            I&apos;ve added it
-          </button>
+          <p className="text-xs text-muted">
+            Tap <Share className="inline h-3.5 w-3.5 align-[-2px]" aria-label="Share" /> then{" "}
+            <span className="font-medium text-ink">
+              Add to Home Screen <SquarePlus className="inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+            </span>
+          </p>
         )}
       </div>
+      {offer === "ready" ? (
+        <button type="button" className={btn.primary} onClick={() => void promptInstall()}>
+          <Download className="h-4 w-4" aria-hidden /> Install
+        </button>
+      ) : (
+        <button type="button" className={btn.secondary} onClick={markInstalled}>
+          Added
+        </button>
+      )}
+      <button type="button" aria-label="Not now" className={btn.icon} onClick={notNow}>
+        <X className="h-4 w-4" aria-hidden />
+      </button>
     </section>
   );
 }
