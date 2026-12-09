@@ -45,6 +45,7 @@ export function ReadSheet({
   const draw = (cell: SheetCell, className = "") => {
     const entry = meeting(cell.key);
     const count = entry ? peopleCount(entry) : 0;
+    const link = Boolean(entry?.link);
     return (
       <div
         key={cell.key}
@@ -53,7 +54,7 @@ export function ReadSheet({
         data-cell={cell.key}
         {...(entry && { role: "button", tabIndex: 0, "aria-label": `Show ${plainText(cell.text)}` })}
       >
-        <SheetText text={cell.text} base={cell.base} after={count > 0 ? <PeopleMark count={count} /> : undefined} />
+        <SheetText text={cell.text} base={cell.base} after={count > 0 || link ? <PeopleMark count={count} link={link} /> : undefined} />
       </div>
     );
   };

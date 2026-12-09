@@ -13,6 +13,7 @@ export function blankEngagement(subject: string): NewEngagement {
     footer: false,
     contacts: [],
     attendees: [],
+    link: "",
     deletedAt: null,
   };
 }

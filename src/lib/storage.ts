@@ -113,6 +113,7 @@ function upgradeEngagement(raw: Engagement): Engagement {
     footer: raw.footer ?? false,
     contacts: raw.contacts ?? [],
     attendees: raw.attendees ?? [],
+    link: raw.link ?? "",
     deletedAt: raw.deletedAt ?? null,
   };
 }

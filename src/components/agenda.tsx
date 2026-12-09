@@ -1,8 +1,9 @@
 "use client";
 
-import { MapPin, Phone, UserPlus, Users } from "lucide-react";
+import { MapPin, Phone, UserPlus, Users, Video } from "lucide-react";
 import { addDays } from "@/lib/dates";
 import { dayLabel, SUBJECT_COLOR, UNSCHEDULED_HEADING, type SheetContent } from "@/lib/engagement-sheet";
+import { linkService, shortLink } from "@/lib/link";
 import type { Engagement } from "@/lib/types";
 
 const side = "flex w-14 shrink-0 items-center justify-center border-l border-line text-accent active:bg-accent-soft";
@@ -39,6 +40,12 @@ function Meeting({
             <span className="min-w-0 break-words">{entry.venue}</span>
           </span>
         )}
+        {entry.link && (
+          <span className="mt-1 flex items-center gap-1.5 text-sm text-accent-ink">
+            <Video className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate">{linkService(entry.link) ?? shortLink(entry.link)}</span>
+          </span>
+        )}
         {people && (
           <span className="mt-1 flex items-center gap-1.5 text-sm text-accent-ink">
             <Users className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -47,15 +54,22 @@ function Meeting({
         )}
       </button>
       {onPeople ? (
-        <button type="button" className={side} aria-label={`Contact and attendees: ${entry.subject}`} onClick={() => onPeople(entry)}>
+        <button type="button" className={side} aria-label={`Link, contact and attendees: ${entry.subject}`} onClick={() => onPeople(entry)}>
           <UserPlus className="h-5 w-5" aria-hidden />
         </button>
       ) : (
-        phone?.phone && (
-          <a className={side} href={`tel:${phone.phone.replace(/[^+\d]/g, "")}`} aria-label={`Call ${phone.name}`}>
-            <Phone className="h-5 w-5" aria-hidden />
-          </a>
-        )
+        <>
+          {entry.link && (
+            <a className={side} href={entry.link} target="_blank" rel="noopener noreferrer" aria-label={`Join ${entry.subject}`}>
+              <Video className="h-5 w-5" aria-hidden />
+            </a>
+          )}
+          {phone?.phone && (
+            <a className={side} href={`tel:${phone.phone.replace(/[^+\d]/g, "")}`} aria-label={`Call ${phone.name}`}>
+              <Phone className="h-5 w-5" aria-hidden />
+            </a>
+          )}
+        </>
       )}
     </li>
   );
@@ -75,7 +89,7 @@ export function Agenda({
   /** A meeting to pick out, such as one that was searched for. */
   marked?: string | null;
   onOpen: (entry: Engagement) => void;
-  /** Gives each meeting a button for its contact and attendees, instead of one to call. */
+  /** Gives each meeting a button for its link, contact and attendees, instead of ones to join and call. */
   onPeople?: (entry: Engagement) => void;
   /** Lets footer lines be opened. */
   onFooter?: (entry: Engagement) => void;

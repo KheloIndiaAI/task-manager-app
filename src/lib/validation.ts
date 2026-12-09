@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isRealDate } from "./dates";
+import { LINK_LIMIT, tidyLink } from "./link";
 import { PERSON_LIMITS } from "./people";
 import { ALIGNMENTS, MAX_FONT_SIZE, MAX_LINES, MIN_FONT_SIZE, SHEET_FONTS } from "./rich-text";
 
@@ -22,6 +23,12 @@ const personSchema = z.object({
   phone: z.string().trim().max(PERSON_LIMITS.phone).optional(),
   email: z.string().trim().max(PERSON_LIMITS.email).optional(),
 });
+const linkSchema = z
+  .string()
+  .trim()
+  .max(LINK_LIMIT)
+  .refine((value) => tidyLink(value) !== null, "must be a web link such as https://meet.google.com/abc")
+  .transform((value) => tidyLink(value) ?? "");
 const contactsSchema = z.array(personSchema).max(20);
 const attendeesSchema = z.array(personSchema).max(100);
 
@@ -98,6 +105,7 @@ export const patchEngagementSchema = z
     footer: z.boolean(),
     contacts: contactsSchema,
     attendees: attendeesSchema,
+    link: linkSchema,
     format: formatSchema,
     deletedAt: z.null(),
   })
@@ -127,6 +135,7 @@ export const sheetChangeSchema = z.object({
             footer: z.boolean(),
             contacts: contactsSchema,
             attendees: attendeesSchema,
+            link: linkSchema,
             format: formatSchema,
             deletedAt: z.iso.datetime().nullable(),
           })

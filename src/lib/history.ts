@@ -26,9 +26,9 @@ export interface HistoryDay {
   format: SheetFormat;
 }
 
-/** The meeting as it was, with the contacts and attendees it has now. */
+/** The meeting as it was, with the contacts, attendees and link it has now. */
 export function withPeople(entry: Engagement, now: Engagement | undefined): Engagement {
-  return now ? { ...entry, contacts: now.contacts ?? [], attendees: now.attendees ?? [] } : entry;
+  return now ? { ...entry, contacts: now.contacts ?? [], attendees: now.attendees ?? [], link: now.link ?? "" } : entry;
 }
 
 /** Longer stretches than this are only listed under their first and last days. */
@@ -70,7 +70,7 @@ function haystack(entry: Engagement): string {
       : []
   );
   const people = [...(entry.contacts ?? []), ...(entry.attendees ?? [])].flatMap((person) => Object.values(person));
-  return [entry.subject, entry.venue, entry.time ?? "", ...dates, ...people].join(" ").toLowerCase();
+  return [entry.subject, entry.venue, entry.time ?? "", ...dates, ...people, entry.link ?? ""].join(" ").toLowerCase();
 }
 
 export interface HistoryMatch {

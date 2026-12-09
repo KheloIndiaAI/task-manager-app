@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { CalendarDays, Check, ChevronDown, Clock, Copy, Mail, MapPin, Pencil, Phone, Plus, UserPlus, Users, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ClipboardPaste, Clock, Copy, Mail, MapPin, Pencil, Phone, Plus, UserPlus, Users, Video, X } from "lucide-react";
 import { dayLabel } from "@/lib/engagement-sheet";
+import { linkService, shortLink, tidyLink } from "@/lib/link";
 import { directory, readNames, tidyPeople } from "@/lib/people";
 import type { Engagement, Person } from "@/lib/types";
 import { useApp } from "./app-provider";
@@ -98,7 +99,7 @@ export function MeetingPanel({
 }) {
   const contacts = entry.contacts ?? [];
   const attendees = entry.attendees ?? [];
-  const nobody = contacts.length === 0 && attendees.length === 0;
+  const nobody = contacts.length === 0 && attendees.length === 0 && !entry.link;
   return (
     <Sheet title="Meeting" onClose={onClose}>
       <div className="space-y-2">
@@ -107,6 +108,24 @@ export function MeetingPanel({
         {entry.time && <Detail icon={Clock}>{entry.time}</Detail>}
         {entry.venue && <Detail icon={MapPin}>{entry.venue}</Detail>}
       </div>
+
+      {entry.link && (
+        <section className="mt-5">
+          <div className="flex gap-2">
+            <a
+              className={`${btn.primary} min-h-12 min-w-0 flex-1`}
+              href={entry.link}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Video className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="truncate">{linkService(entry.link) ? `Join ${linkService(entry.link)}` : "Open meeting link"}</span>
+            </a>
+            <CopyButton text={entry.link} label="Copy the meeting link" />
+          </div>
+          <p className="mt-1.5 truncate text-xs text-muted">{shortLink(entry.link)}</p>
+        </section>
+      )}
 
       {contacts.length > 0 && (
         <section className="mt-5">
@@ -131,13 +150,13 @@ export function MeetingPanel({
           </ul>
         </section>
       )}
-      {nobody && <p className="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">No contact or attendees added.</p>}
+      {nobody && <p className="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">No link, contact or attendees added.</p>}
 
       {(onEditPeople || onEdit) && (
         <div className={`${sheetFooter} flex flex-wrap gap-2`}>
           {onEditPeople && (
             <button type="button" className={`${btn.primary} min-h-11 max-sm:flex-1`} onClick={onEditPeople}>
-              <UserPlus className="h-4 w-4" aria-hidden /> {nobody ? "Add contact or attendees" : "Edit people"}
+              <UserPlus className="h-4 w-4" aria-hidden /> {nobody ? "Add link, contact or attendees" : "Edit link and people"}
             </button>
           )}
           {onEdit && (
@@ -239,6 +258,11 @@ export function PeopleEditor({ entry, onClose }: { entry: Engagement; onClose: (
   );
   const [attendees, setAttendees] = useState<Row[]>(() => (entry.attendees ?? []).map((person) => row(person, false)));
   const [names, setNames] = useState("");
+  const [linkText, setLinkText] = useState(entry.link ?? "");
+  const [badLink, setBadLink] = useState(false);
+  // An online meeting is more likely to want its link than its contact, so the link is asked for first.
+  const online = /\b(vc|v\.c\.|virtual|online|video|zoom|meet|teams|webex)\b/i.test(`${entry.venue} ${entry.subject}`);
+  const canPaste = typeof navigator !== "undefined" && Boolean(navigator.clipboard?.readText);
 
   const addNames = () => {
     const added = readNames(names).map((person) => row({ ...known.find((item) => item.name.toLowerCase() === person.name.toLowerCase()), ...person }, false));
@@ -247,8 +271,10 @@ export function PeopleEditor({ entry, onClose }: { entry: Engagement; onClose: (
   };
 
   const done = () => {
-    const patch = { contacts: clean(contacts).slice(0, 20), attendees: tidyPeople([...attendees, ...readNames(names)]).slice(0, 100) };
-    const before = { contacts: tidyPeople(entry.contacts ?? []), attendees: tidyPeople(entry.attendees ?? []) };
+    const link = tidyLink(linkText);
+    if (link === null) return setBadLink(true);
+    const patch = { contacts: clean(contacts).slice(0, 20), attendees: tidyPeople([...attendees, ...readNames(names)]).slice(0, 100), link };
+    const before = { contacts: tidyPeople(entry.contacts ?? []), attendees: tidyPeople(entry.attendees ?? []), link: entry.link ?? "" };
     if (JSON.stringify(patch) !== JSON.stringify(before)) saveSheet({ entries: [{ id: entry.id, patch }] });
     onClose();
   };
@@ -257,7 +283,7 @@ export function PeopleEditor({ entry, onClose }: { entry: Engagement; onClose: (
   const drop = (set: typeof setContacts, person: Row) => set((list) => list.filter((item) => item.key !== person.key));
 
   return (
-    <Sheet title="Contact and attendees" onClose={done}>
+    <Sheet title="Link, contact and attendees" onClose={done}>
       <p className="mb-4 line-clamp-2 text-sm text-muted">
         {entry.subject}
         {entry.date && ` · ${dayLabel(entry.date, entry.endDate)}`}
@@ -270,6 +296,48 @@ export function PeopleEditor({ entry, onClose }: { entry: Engagement; onClose: (
         ))}
       </datalist>
 
+      <section className="mb-4">
+        <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+          <Video className="h-4 w-4" aria-hidden /> Meeting link
+        </h3>
+        <div className="flex gap-2">
+          <input
+            type="url"
+            inputMode="url"
+            className={field}
+            aria-label="Meeting link"
+            aria-invalid={badLink}
+            placeholder="Paste a Zoom, Meet or Teams link"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-autofocus={(online && !entry.link) || undefined}
+            value={linkText}
+            onChange={(event) => {
+              setLinkText(event.target.value);
+              setBadLink(false);
+            }}
+          />
+          {canPaste && !linkText && (
+            <button
+              type="button"
+              className={btn.secondary}
+              onClick={async () => {
+                const text = await navigator.clipboard.readText().catch(() => "");
+                if (text) setLinkText(text.trim());
+              }}
+            >
+              <ClipboardPaste className="h-4 w-4" aria-hidden /> Paste
+            </button>
+          )}
+        </div>
+        {badLink && (
+          <p role="alert" className="mt-1.5 text-sm text-danger">
+            That doesn&apos;t look like a web link. Check it, or clear it to leave it out.
+          </p>
+        )}
+      </section>
+
       <section>
         <h3 className="mb-2 text-sm font-semibold">Contact person</h3>
         <ul className="space-y-2">
@@ -279,7 +347,7 @@ export function PeopleEditor({ entry, onClose }: { entry: Engagement; onClose: (
               label="Contact"
               person={person}
               known={known}
-              autoFocus={index === 0 && !person.name}
+              autoFocus={!online && index === 0 && !person.name}
               onChange={(next) => change(setContacts, next)}
               onRemove={() => drop(setContacts, person)}
             />

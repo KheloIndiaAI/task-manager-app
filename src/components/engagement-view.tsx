@@ -396,6 +396,7 @@ export function EngagementView() {
     // Meetings, which can have people noted on them. Footer lines are not meetings.
     const meeting = boxKeys.has(cell.key) ? undefined : engagements.find((item) => cell.key === `subject:${item.id}`);
     const count = meeting ? peopleCount(meeting) : 0;
+    const link = Boolean(meeting?.link);
     const drawn = editing ? (
       <div key={cell.key} {...common}>
         <SheetCellEditor
@@ -407,18 +408,18 @@ export function EngagementView() {
       </div>
     ) : (
       <div key={cell.key} {...common} role="button" tabIndex={0} aria-label={`Edit ${cell.label.toLowerCase()}: ${plainText(cell.text) || "empty"}`}>
-        <SheetText text={cell.text} base={cell.base} after={count > 0 ? <PeopleMark count={count} entryId={meeting!.id} /> : undefined} />
+        <SheetText text={cell.text} base={cell.base} after={count > 0 || link ? <PeopleMark count={count} link={link} entryId={meeting!.id} /> : undefined} />
       </div>
     );
 
-    if (meeting && count === 0) {
+    if (meeting && count === 0 && !link) {
       return (
         <div key={cell.key} className="relative min-w-0">
           {drawn}
           <button
             type="button"
-            aria-label={`Add contact or attendees: ${meeting.subject}`}
-            title="Add contact or attendees"
+            aria-label={`Add link, contact or attendees: ${meeting.subject}`}
+            title="Add link, contact or attendees"
             className="people-add no-print absolute -top-0.5 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-white text-accent shadow-sm"
             onClick={(event) => {
               event.stopPropagation();
@@ -612,7 +613,7 @@ export function EngagementView() {
               )}
               <div className={sheetOnPhone}>
                 <ReadSheet sheet={sheet} entries={engagements} onOpen={(item) => setShownId(item.id)} />
-                <p className="no-print mt-2 text-center text-sm text-muted">Select a meeting to see its contact and attendees.</p>
+                <p className="no-print mt-2 text-center text-sm text-muted">Select a meeting to see its link, contact and attendees.</p>
               </div>
             </>
           )}

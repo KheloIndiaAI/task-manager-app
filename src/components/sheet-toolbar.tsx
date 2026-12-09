@@ -214,7 +214,7 @@ export function SheetToolbar({
         {/* First on a phone, where the end of the toolbar is out of sight. */}
         <Group className="max-sm:order-first">
           <Tool icon={BetweenHorizontalStart} label="Add a row below" disabled={!hasRow} onClick={onAddRow} />
-          <Tool icon={UserPlus} label="Contact and attendees" disabled={!hasMeeting} onClick={onPeople} />
+          <Tool icon={UserPlus} label="Link, contact and attendees" disabled={!hasMeeting} onClick={onPeople} />
           <Tool icon={SlidersHorizontal} label="Date, time and type" disabled={!hasRow} onClick={onDetails} />
           <Tool icon={Trash2} label="Delete row" disabled={!canDelete} onClick={onDeleteRow} />
         </Group>

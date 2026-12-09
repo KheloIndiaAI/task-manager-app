@@ -99,6 +99,8 @@ export interface Engagement {
   /** The people to be met, with how to reach them. Kept in the app only: never printed or downloaded. */
   contacts: Person[];
   attendees: Person[];
+  /** Where an online meeting is held. Kept in the app only: never printed or downloaded. */
+  link: string;
   /** How the fields above are laid out on the sheet. Ignored for a field whose words have since changed. */
   format?: EngagementFormat;
   deletedAt: string | null;

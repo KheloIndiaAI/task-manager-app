@@ -45,9 +45,12 @@ describe("history", () => {
   });
 
   it("shows people noted on a meeting after the day's sheet was kept", () => {
-    const after = { ...later, attendees: [{ name: "Meena" }] };
+    const after = { ...later, attendees: [{ name: "Meena" }], link: "https://meet.google.com/abc-defg-hij" };
     const [latest] = buildHistory(saved, [after], "2026-12-08");
-    expect(latest.entries.find((item) => item.id === later.id)?.attendees).toEqual([{ name: "Meena" }]);
+    const found = latest.entries.find((item) => item.id === later.id);
+    expect(found?.attendees).toEqual([{ name: "Meena" }]);
+    expect(found?.link).toBe("https://meet.google.com/abc-defg-hij");
+    expect(searchHistory([latest], "abc-defg").map((match) => match.entry.id)).toEqual([later.id]);
   });
 
   it("finds a meeting once, by any word, person or date, on the day it was held", () => {

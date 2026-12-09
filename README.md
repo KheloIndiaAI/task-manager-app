@@ -25,10 +25,11 @@ In the Edit tab:
 2. **Add to sheet.** The AI picks out each meeting, call or trip with its date, time and venue, and adds
    it to the sheet straight away. Undo takes it off again. Nothing else from the note is kept.
 3. **Edit.** Select any text on the sheet to change or format it, including a date.
-4. **People.** Point at a meeting and press the person button, or select it and use the same button in
-   the toolbar, to note a contact (phone, email, designation) and attendees. Several names can be typed
-   at once with commas, and someone noted before brings their details along. They stay in the app: the
-   printed sheet and the downloads never include them.
+4. **People and link.** Point at a meeting and press the person button, or select it and use the same
+   button in the toolbar, to add a meeting link (Zoom, Meet, Teams, any web address), a contact (phone,
+   email, designation) and attendees. The link becomes a Join button wherever the meeting opens. Several
+   names can be typed at once with commas, and someone noted before brings their details along. All of
+   this stays in the app: the printed sheet and the downloads never include it.
 
 What the sheet does on its own:
 
