@@ -4,9 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useRouter } from "next/navigation";
-import { Download, Eye, FileText, History, ImageDown, LogOut, Pencil, Printer, UserPlus, X } from "lucide-react";
-import { todayISO } from "@/lib/dates";
-import { applyToEngagements, compareEngagements, isPast } from "@/lib/engagement-logic";
+import { Check, Download, Eye, FileText, History, ImageDown, LogOut, Pencil, Printer, UserPlus, X } from "lucide-react";
+import { clockAt, type Clock } from "@/lib/dates";
+import { applyToEngagements, compareEngagements, isOver } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
 import { clearFormatting, plainText, realign, resize, restyle, sameText, tidy, withDefaults, type RichText } from "@/lib/rich-text";
 import { cellEntries, editCell, editCells } from "@/lib/sheet-edit";
@@ -41,15 +41,15 @@ import { SheetToolbar } from "./sheet-toolbar";
 import { btn, Empty, Sheet } from "./ui";
 import { setTab, useLayout, useTab, type Tab } from "./use-tab";
 
-/** Today in the app's time zone, looked at once a minute, so that yesterday's entries drop off on their own. */
-function useToday(): string {
+/** The day and time in the app's time zone, looked at once a minute, so that meetings drop off the sheet on their own. */
+function useClock(): Clock {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setTick((value) => value + 1), 60_000);
     return () => clearInterval(timer);
   }, []);
-  void tick;
-  return todayISO();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- read again each minute
+  return useMemo(() => clockAt(), [tick]);
 }
 
 interface Spot {
@@ -90,6 +90,7 @@ export function EngagementView() {
     authEnabled,
     addEngagement,
     deleteEngagements,
+    completeEngagements,
     saveSheet,
     saveState,
     flushSheet,
@@ -99,11 +100,12 @@ export function EngagementView() {
     redoSheet,
     notify,
   } = useApp();
-  const clock = useToday();
+  const clock = useClock();
   const router = useRouter();
   // Rows must not drop off the sheet while someone is typing in them.
-  const [frozen, setFrozen] = useState<string | null>(null);
-  const today = frozen ?? clock;
+  const [frozen, setFrozen] = useState<Clock | null>(null);
+  const now = frozen ?? clock;
+  const today = now.today;
   const [open, setOpen] = useState<{ key: string; start: CursorStart } | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [range, setRange] = useState<Range | null>(null);
@@ -122,11 +124,11 @@ export function EngagementView() {
 
   // Only while printing, the sheet is enlarged to take up the whole page. Downloads and the screen keep the usual sizes.
   const printing = usePrinting();
-  const content = useMemo(() => sheetContent(engagements, sheetFormat, today), [engagements, sheetFormat, today]);
+  const content = useMemo(() => sheetContent(engagements, sheetFormat, now.today, now), [engagements, sheetFormat, now]);
   const sheet = useMemo(() => fitSheet(content, measureByTable, { fill: printing }), [content, printing]);
   const grid = useMemo(() => sheetGrid(sheet), [sheet]);
   const order = useMemo(() => [...new Set([sheet.title, ...sheet.headings, ...grid.flat(2)])], [sheet, grid]);
-  const past = engagements.filter((entry) => isPast(entry, today)).sort(compareEngagements);
+  const past = engagements.filter((entry) => isOver(entry, now)).sort(compareEngagements);
   const details = engagements.find((item) => item.id === detailsId);
   const shown = engagements.find((item) => item.id === shownId);
   const peopled = engagements.find((item) => item.id === peopleId);
@@ -161,11 +163,11 @@ export function EngagementView() {
   // ---- Saving what was typed ----
 
   const save = (change: SheetChange, message?: string) => {
-    const now = applyToEngagements(engagements, change);
-    const gone = now.filter((entry, at) => !entry.deletedAt && isPast(entry, today) && !isPast(engagements[at], today));
+    const after = applyToEngagements(engagements, change);
+    const gone = after.filter((entry, at) => !entry.deletedAt && isOver(entry, now) && !isOver(engagements[at], now));
     saveSheet(change);
     if (message) notify(message);
-    else if (gone.length > 0) notify("That date has passed, so it's now under past entries.");
+    else if (gone.length > 0) notify("That meeting is over, so it's now under past entries.");
   };
 
   /** Saves the open cell. Safe to call at any time, as it does nothing when nothing was changed. */
@@ -192,7 +194,7 @@ export function EngagementView() {
       commit();
       setRange(null);
       setEditor(null);
-      setFrozen(today);
+      setFrozen(now);
       setOpen({ key, start });
     });
 
@@ -200,7 +202,7 @@ export function EngagementView() {
     commit();
     setOpen(null);
     setEditor(null);
-    setFrozen(today);
+    setFrozen(now);
     setRange(next);
   };
   const selectAll = () => grid.length > 0 && selectRange({ from: { row: 0, col: 0 }, to: { row: grid.length - 1, col: 2 } });
@@ -245,6 +247,19 @@ export function EngagementView() {
     setRange(null);
     setFrozen(null);
     deleteEngagements(list);
+  };
+
+  /** Ticks meetings off as complete, which takes them off the sheet. Anything being typed is saved first. */
+  const complete = (list: Engagement[], done = true) => {
+    const meetings = list.filter((item) => !item.footer);
+    if (meetings.length === 0) return;
+    flushSync(commit);
+    setOpen(null);
+    setEditor(null);
+    setRange(null);
+    setFrozen(null);
+    setShownId(null);
+    completeEngagements(meetings, done);
   };
 
   const openPeople = (id: string) => {
@@ -412,22 +427,36 @@ export function EngagementView() {
       </div>
     );
 
-    if (meeting && count === 0 && !link) {
+    if (meeting) {
       return (
         <div key={cell.key} className="relative min-w-0">
           {drawn}
           <button
             type="button"
-            aria-label={`Add link, contact or attendees: ${meeting.subject}`}
-            title="Add link, contact or attendees"
-            className="people-add no-print absolute -top-0.5 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-white text-accent shadow-sm"
+            aria-label={`Mark complete: ${meeting.subject}`}
+            title="Mark complete"
+            className="row-tick no-print absolute -top-0.5 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-white text-good shadow-sm"
             onClick={(event) => {
               event.stopPropagation();
-              openPeople(meeting.id);
+              complete([meeting]);
             }}
           >
-            <UserPlus className="h-3 w-3" aria-hidden />
+            <Check className="h-3 w-3" aria-hidden />
           </button>
+          {count === 0 && !link && (
+            <button
+              type="button"
+              aria-label={`Add link, contact or attendees: ${meeting.subject}`}
+              title="Add link, contact or attendees"
+              className="people-add no-print absolute -top-0.5 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-white text-accent shadow-sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                openPeople(meeting.id);
+              }}
+            >
+              <UserPlus className="h-3 w-3" aria-hidden />
+            </button>
+          )}
         </div>
       );
     }
@@ -608,11 +637,11 @@ export function EngagementView() {
             <>
               {asList && (
                 <div className="no-print sm:hidden">
-                  <Agenda content={content} today={today} onOpen={(item) => setShownId(item.id)} />
+                  <Agenda content={content} today={today} onOpen={(item) => setShownId(item.id)} onComplete={(item) => complete([item])} />
                 </div>
               )}
               <div className={sheetOnPhone}>
-                <ReadSheet sheet={sheet} entries={engagements} onOpen={(item) => setShownId(item.id)} />
+                <ReadSheet sheet={sheet} entries={engagements} onOpen={(item) => setShownId(item.id)} onComplete={(item) => complete([item])} />
                 <p className="no-print mt-2 text-center text-sm text-muted">Select a meeting to see its link, contact and attendees.</p>
               </div>
             </>
@@ -643,6 +672,7 @@ export function EngagementView() {
                     today={today}
                     onOpen={(item) => setDetailsId(item.id)}
                     onPeople={(item) => openPeople(item.id)}
+                    onComplete={(item) => complete([item])}
                     onFooter={(item) => setDetailsId(item.id)}
                   />
                 </div>
@@ -656,6 +686,8 @@ export function EngagementView() {
                   hasRow={Boolean(entry)}
                   hasMeeting={Boolean(entry && !entry.footer)}
                   onPeople={() => entry && openPeople(entry.id)}
+                  canComplete={doomed.some((item) => !item.footer)}
+                  onComplete={() => complete(doomed)}
                   onUndo={undo}
                   onRedo={redo}
                   onStyle={(patch) => {
@@ -717,7 +749,7 @@ export function EngagementView() {
             <div className="no-print mt-4">
               <button type="button" className={`${btn.ghost} min-h-9`} onClick={() => setShowPast((value) => !value)}>
                 <History className="h-4 w-4" aria-hidden />
-                {showPast ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "entry" : "entries"}
+                {showPast ? "Hide" : "Show"} {past.length} completed or past {past.length === 1 ? "entry" : "entries"}
               </button>
               {showPast && <PastSheet past={past} onOpen={(entry) => setShownId(entry.id)} />}
             </div>
@@ -743,6 +775,7 @@ export function EngagementView() {
             entry={shown}
             onClose={() => setShownId(null)}
             onEditPeople={() => setPeopleId(shown.id)}
+            onComplete={(done) => complete([shown], done)}
             onEdit={() => {
               setShownId(null);
               setDetailsId(shown.id);

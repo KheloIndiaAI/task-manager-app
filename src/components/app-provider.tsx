@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { todayISO } from "@/lib/dates";
-import { applyToEngagements, invertChange, mergeSheet } from "@/lib/engagement-logic";
+import { clockAt, todayISO } from "@/lib/dates";
+import { applyToEngagements, invertChange, isOver, mergeSheet } from "@/lib/engagement-logic";
 import type { QuickAddResult } from "@/lib/quick-add";
 import { isEmptyChange } from "@/lib/sheet-edit";
 import type { Engagement, NewEngagement, NewTask, SheetChange, SheetFormat, Task } from "@/lib/types";
@@ -45,6 +45,8 @@ interface AppState {
   deleteEngagement: (engagement: Engagement) => void;
   /** As one change, so that one Undo brings them all back. */
   deleteEngagements: (engagements: Engagement[]) => void;
+  /** Ticks meetings off as complete, which takes them off the sheet, or puts them back. One Undo reverses it. */
+  completeEngagements: (engagements: Engagement[], done: boolean) => void;
   sheetFormat: SheetFormat;
   saveState: SaveState;
   canUndoSheet: boolean;
@@ -296,6 +298,17 @@ export function AppProvider({
       show(list.length === 1 ? `Deleted “${list[0].subject}”` : `Deleted ${list.length} rows`, () => saveSheet(set(null)));
     };
 
+    const completeEngagements = (list: Engagement[], done: boolean) => {
+      const set = (doneAt: string | null) => ({ entries: list.map(({ id }) => ({ id, patch: { doneAt } })) });
+      saveSheet(set(done ? new Date().toISOString() : null));
+      if (done) {
+        show(list.length === 1 ? `Completed “${list[0].subject}”` : `Completed ${list.length} rows`, () => saveSheet(set(null)));
+      } else {
+        const stays = list.filter((entry) => isOver({ ...entry, doneAt: null }, clockAt()));
+        show(stays.length > 0 ? "No longer ticked off, but its time is over, so it stays off the sheet." : "Back on the sheet.");
+      }
+    };
+
     return {
       patchTask,
       restoreTask,
@@ -361,6 +374,7 @@ export function AppProvider({
       },
       deleteEngagement: (engagement: Engagement) => deleteEngagements([engagement]),
       deleteEngagements,
+      completeEngagements,
       saveSheet,
       undoStep: (step: SheetStep) => {
         changeSheet(step.undo);

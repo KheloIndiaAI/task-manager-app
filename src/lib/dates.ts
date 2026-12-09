@@ -12,6 +12,29 @@ export function todayISO(now: Date = new Date(), timeZone: string = APP_TIMEZONE
   }).format(now);
 }
 
+/** The day and the minute of the day, in the app's time zone. */
+export interface Clock {
+  today: string;
+  minutes: number;
+}
+
+export function clockAt(now: Date = new Date(), timeZone: string = APP_TIMEZONE): Clock {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(now)
+      .map(({ type, value }) => [type, value])
+  );
+  return { today: `${parts.year}-${parts.month}-${parts.day}`, minutes: (Number(parts.hour) % 24) * 60 + Number(parts.minute) };
+}
+
 function toUTC(iso: string): number {
   return Date.parse(`${iso}T00:00:00Z`);
 }

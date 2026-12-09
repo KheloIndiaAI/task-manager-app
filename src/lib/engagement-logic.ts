@@ -1,3 +1,4 @@
+import { clockAt, type Clock } from "./dates";
 import type { Engagement, NewEngagement, SheetChange, SheetFormat, SheetPatch } from "./types";
 
 export function blankEngagement(subject: string): NewEngagement {
@@ -14,34 +15,73 @@ export function blankEngagement(subject: string): NewEngagement {
     contacts: [],
     attendees: [],
     link: "",
+    doneAt: null,
     deletedAt: null,
   };
 }
 
-/** The minute of day a free-text time starts at ("05:00 PM", "10.30 AM", "9 AM"), or null when it can't be read. */
-export function parseTimeStart(raw: string | null): number | null {
-  const [start, end] = [...(raw ?? "").matchAll(/(?<![\d.:])(\d{1,2})(?:[:.](\d{2})(?![\d.:]))?\s*([ap]\.?\s?m\b)?/gi)].filter(
+/** The times written in a free-text time, such as "11:00 AM - 01:00 PM". */
+const timesIn = (raw: string | null) =>
+  [...(raw ?? "").matchAll(/(?<![\d.:])(\d{1,2})(?:[:.](\d{2})(?![\d.:]))?\s*([ap]\.?\s?m\b)?/gi)].filter(
     ([, , minute, meridiem]) => minute || meridiem
   );
+
+const readTime = ([, hour, minute = "0"]: RegExpMatchArray, meridiem: string | undefined): number => {
+  const isPm = /^p/i.test(meridiem ?? "");
+  const isAm = /^a/i.test(meridiem ?? "");
+  const value = Number(hour) + (isPm && Number(hour) < 12 ? 12 : 0) - (isAm && Number(hour) === 12 ? 12 : 0);
+  return value > 23 || Number(minute) > 59 ? NaN : value * 60 + Number(minute);
+};
+
+/** The minute of day a free-text time starts at ("05:00 PM", "10.30 AM", "9 AM"), or null when it can't be read. */
+export function parseTimeStart(raw: string | null): number | null {
+  const [start, end] = timesIn(raw);
   if (!start) return null;
-  const read = ([, hour, minute = "0"]: RegExpMatchArray, meridiem: string | undefined): number => {
-    const isPm = /^p/i.test(meridiem ?? "");
-    const isAm = /^a/i.test(meridiem ?? "");
-    const value = Number(hour) + (isPm && Number(hour) < 12 ? 12 : 0) - (isAm && Number(hour) === 12 ? 12 : 0);
-    return value > 23 || Number(minute) > 59 ? NaN : value * 60 + Number(minute);
-  };
   // "04:00 - 05:00 PM" starts at 4 PM, but "11:00 - 01:00 PM" starts at 11 AM.
-  const borrowed = !start[3] && end && /^p/i.test(end[3] ?? "") && read(start, "PM") <= read(end, end[3]);
-  const minutes = read(start, borrowed ? "PM" : start[3]);
+  const borrowed = !start[3] && end && /^p/i.test(end[3] ?? "") && readTime(start, "PM") <= readTime(end, end[3]);
+  const minutes = readTime(start, borrowed ? "PM" : start[3]);
   return Number.isNaN(minutes) ? null : minutes;
 }
 
 /**
- * Over once its day has gone: today's meetings stay on the sheet whatever their time, until they are
- * deleted or the next day starts. A stretch of days stays until its last day has gone.
+ * The minute of day a meeting ends: the second time of "11:00 AM - 01:00 PM", or else the time it
+ * starts, as for "07:00 PM onwards". Null when no time can be read.
  */
+export function parseTimeEnd(raw: string | null): number | null {
+  const start = parseTimeStart(raw);
+  if (start === null) return null;
+  const end = timesIn(raw)[1];
+  if (!end) return start;
+  let minutes = readTime(end, end[3]);
+  // "11:30 AM - 1:00" ends at 1 PM.
+  while (!end[3] && minutes < start && minutes + 720 < 1440) minutes += 720;
+  // A meeting that runs past midnight is treated as ending when it starts.
+  return Number.isNaN(minutes) || minutes < start ? start : minutes;
+}
+
+/** Over once its day has gone. A stretch of days stays until its last day has gone. */
 export function isPast(entry: Pick<Engagement, "date"> & { endDate?: string | null }, today: string): boolean {
   return Boolean(entry.date) && (entry.endDate ?? entry.date)! < today;
+}
+
+/** How long a meeting stays on the sheet after its time is over. */
+export const OVER_AFTER_MINUTES = 60;
+
+/**
+ * Off the sheet: ticked off as complete, its day has gone, or it ended more than an hour ago. A meeting
+ * with no time stays for the whole day. One added when it was already over stays for the day too, as it
+ * was put on the sheet on purpose.
+ */
+export function isOver(
+  entry: Pick<Engagement, "date" | "endDate" | "time" | "footer" | "createdAt"> & { doneAt?: string | null },
+  now: Clock
+): boolean {
+  if (entry.doneAt || isPast(entry, now.today)) return true;
+  if (entry.footer || (entry.endDate ?? entry.date) !== now.today) return false;
+  const end = parseTimeEnd(entry.time);
+  if (end === null || now.minutes < end + OVER_AFTER_MINUTES) return false;
+  const added = clockAt(new Date(entry.createdAt));
+  return !(added.today === now.today && added.minutes >= end + OVER_AFTER_MINUTES);
 }
 
 /**

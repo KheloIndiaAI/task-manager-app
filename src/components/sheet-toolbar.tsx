@@ -8,6 +8,7 @@ import {
   Baseline,
   BetweenHorizontalStart,
   Bold,
+  CircleCheck,
   Highlighter,
   Italic,
   Minus,
@@ -98,6 +99,8 @@ export interface SheetToolbarProps {
   hasRow: boolean;
   /** False for footer lines, which are not meetings. */
   hasMeeting: boolean;
+  /** Whether a row is selected that can be ticked off as complete. */
+  canComplete: boolean;
   canDelete: boolean;
   onUndo: () => void;
   onRedo: () => void;
@@ -110,6 +113,7 @@ export interface SheetToolbarProps {
   onAddRow: () => void;
   onDetails: () => void;
   onPeople: () => void;
+  onComplete: () => void;
   onDeleteRow: () => void;
   status: ReactNode;
 }
@@ -121,6 +125,7 @@ export function SheetToolbar({
   canRedo,
   hasRow,
   hasMeeting,
+  canComplete,
   canDelete,
   onUndo,
   onRedo,
@@ -133,6 +138,7 @@ export function SheetToolbar({
   onAddRow,
   onDetails,
   onPeople,
+  onComplete,
   onDeleteRow,
   status,
 }: SheetToolbarProps) {
@@ -216,6 +222,7 @@ export function SheetToolbar({
           <Tool icon={BetweenHorizontalStart} label="Add a row below" disabled={!hasRow} onClick={onAddRow} />
           <Tool icon={UserPlus} label="Link, contact and attendees" disabled={!hasMeeting} onClick={onPeople} />
           <Tool icon={SlidersHorizontal} label="Date, time and type" disabled={!hasRow} onClick={onDetails} />
+          <Tool icon={CircleCheck} label="Mark complete" disabled={!canComplete} onClick={onComplete} />
           <Tool icon={Trash2} label="Delete row" disabled={!canDelete} onClick={onDeleteRow} />
         </Group>
         <span className="ml-auto shrink-0 pl-2 pr-1 text-xs text-muted" aria-live="polite">

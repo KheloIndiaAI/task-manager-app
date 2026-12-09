@@ -39,8 +39,13 @@ What the sheet does on its own:
   typed and without a date. Lines that start with a date, such as "22 Jan - Conclave", are set smaller
   in blue, two to a row; other lines run across the box in black. "Footer" on a line of its own does
   the same for the lines under it, up to an empty line.
-- **Today** has a blank line between its meetings. Other days don't. Today's meetings stay on the sheet
-  after their time has passed, until you delete them or the next day starts.
+- **Today** has a blank line between its meetings. Other days don't.
+- **Completing.** Tick a meeting off (the tick that shows beside a row, the round tick on a phone's list,
+  or Mark complete in the toolbar or the meeting panel) and it leaves the sheet, the PDF, Word and image.
+  Undo brings it back, and so does Put back on the sheet under Completed or past entries.
+- **Ending.** A meeting leaves the sheet an hour after it ends: at the end of its time range, or when it
+  starts if only a start is given ("07:00 PM onwards"). One with no time stays all day, and so does one
+  added after it was already over. Everything stays in History, which keeps the whole day's sheet.
 - **Venues** sit beside their own meeting, level with it.
 - **Deleting.** Select text in a row, or several rows, and use the bin in the toolbar. Footer lines also
   have their own delete button.

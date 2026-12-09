@@ -114,6 +114,7 @@ function upgradeEngagement(raw: Engagement): Engagement {
     contacts: raw.contacts ?? [],
     attendees: raw.attendees ?? [],
     link: raw.link ?? "",
+    doneAt: raw.doneAt ?? null,
     deletedAt: raw.deletedAt ?? null,
   };
 }

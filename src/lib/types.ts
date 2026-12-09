@@ -101,6 +101,8 @@ export interface Engagement {
   attendees: Person[];
   /** Where an online meeting is held. Kept in the app only: never printed or downloaded. */
   link: string;
+  /** When it was ticked off as complete, which takes it off the sheet. */
+  doneAt: string | null;
   /** How the fields above are laid out on the sheet. Ignored for a field whose words have since changed. */
   format?: EngagementFormat;
   deletedAt: string | null;

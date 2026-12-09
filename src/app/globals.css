@@ -262,16 +262,23 @@ dialog.sheet[open] {
     background: #fff3a3;
   }
   /* The button to note people on a meeting appears with the pointer. Touch screens use the toolbar. */
-  .people-add {
+  .people-add,
+  .row-tick {
     opacity: 0;
   }
   tr:hover .people-add,
-  .people-add:focus-visible {
+  tr:hover .row-tick,
+  .people-add:focus-visible,
+  .row-tick:focus-visible {
     opacity: 1;
+  }
+  .row-tick {
+    margin-right: 1.5rem;
   }
 }
 @media screen and (hover: none) {
-  .people-add {
+  .people-add,
+  .row-tick {
     display: none;
   }
 }

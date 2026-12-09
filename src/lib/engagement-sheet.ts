@@ -1,5 +1,6 @@
 import { formatDay, isRealDate, weekdayIndex } from "./dates";
-import { compareEngagements, dayKey, isPast, withoutDuplicates } from "./engagement-logic";
+import type { Clock } from "./dates";
+import { compareEngagements, dayKey, isOver, isPast, withoutDuplicates } from "./engagement-logic";
 import { lineText, plainText, richText, squeeze, tidy, type Alignment, type RichRun, type RichText, type SheetFont } from "./rich-text";
 import type { Engagement, EngagementFormat, EngagementTone, SheetFormat } from "./types";
 
@@ -347,13 +348,19 @@ export function groupByDate(entries: Engagement[]): SheetContent["days"] {
   return [...byDay.values()].map((list) => ({ date: list[0].date!, entries: list }));
 }
 
-/** What the sheet shows right now: entries from earlier days are left out, and a meeting listed twice is shown once. */
+/**
+ * What the sheet shows: entries from earlier days are left out, and a meeting listed twice is shown once.
+ * Given the time now, it is the sheet as it stands, without what is complete or ended over an hour ago.
+ * Without it, it is a whole day's sheet, as History keeps it.
+ */
 export function sheetContent(
   engagements: Engagement[],
   format: SheetFormat,
-  today: string
+  today: string,
+  now?: Clock
 ): SheetContent {
-  const current = withoutDuplicates(engagements.filter((entry) => !isPast(entry, today)).sort(compareEngagements));
+  const gone = (entry: Engagement) => (now ? isOver(entry, now) : isPast(entry, today));
+  const current = withoutDuplicates(engagements.filter((entry) => !gone(entry)).sort(compareEngagements));
   return {
     days: groupByDate(current),
     unscheduled: current.filter((entry) => !entry.date && !entry.footer),

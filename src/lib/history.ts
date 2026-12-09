@@ -1,10 +1,13 @@
-import { addDays, formatDay } from "./dates";
+import { addDays, clockAt, formatDay } from "./dates";
 import { compareEngagements, isPast } from "./engagement-logic";
 import type { Engagement, SheetFormat, SheetSnapshot } from "./types";
 
 /** The sheet as it stands on a day, with only the formatting that belongs to what is on it. */
 export function snapshotOf(engagements: Engagement[], format: SheetFormat, today: string): Omit<SheetSnapshot, "savedAt"> {
-  const entries = engagements.filter((entry) => !entry.deletedAt && !isPast(entry, today)).sort(compareEngagements);
+  // The whole day's sheet, including meetings ticked off or ended during the day, but not ones ticked off before it.
+  const entries = engagements
+    .filter((entry) => !entry.deletedAt && !isPast(entry, today) && !(entry.doneAt && clockAt(new Date(entry.doneAt)).today < today))
+    .sort(compareEngagements);
   const days = new Set(entries.flatMap(({ date, endDate }) => (date ? [endDate ? `${date}..${endDate}` : date] : [])));
   const keep = <T>(record: Record<string, T>, test: (key: string) => boolean) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => test(key)));

@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, Phone, UserPlus, Users, Video } from "lucide-react";
+import { Circle, MapPin, Phone, UserPlus, Users, Video } from "lucide-react";
 import { addDays } from "@/lib/dates";
 import { dayLabel, SUBJECT_COLOR, UNSCHEDULED_HEADING, type SheetContent } from "@/lib/engagement-sheet";
 import { linkService, shortLink } from "@/lib/link";
@@ -19,17 +19,29 @@ function Meeting({
   marked,
   onOpen,
   onPeople,
+  onComplete,
 }: {
   entry: Engagement;
   marked: boolean;
   onOpen: (entry: Engagement) => void;
   onPeople?: (entry: Engagement) => void;
+  onComplete?: (entry: Engagement) => void;
 }) {
   const people = peopleLine(entry);
   const phone = entry.contacts?.find((person) => person.phone);
   return (
     <li className={`flex overflow-hidden rounded-xl border bg-surface ${marked ? "border-accent ring-2 ring-accent" : "border-line"}`}>
-      <button type="button" className="min-w-0 flex-1 px-3.5 py-3 text-left active:bg-raised" onClick={() => onOpen(entry)}>
+      {onComplete && (
+        <button
+          type="button"
+          className="group flex w-12 shrink-0 items-center justify-center text-line-strong active:bg-accent-soft"
+          aria-label={`Mark complete: ${entry.subject}`}
+          onClick={() => onComplete(entry)}
+        >
+          <Circle className="h-6 w-6 group-active:text-accent" aria-hidden />
+        </button>
+      )}
+      <button type="button" className={`min-w-0 flex-1 py-3 pr-3.5 text-left active:bg-raised ${onComplete ? "pl-0.5" : "pl-3.5"}`} onClick={() => onOpen(entry)}>
         {entry.time && <span className="block text-xs font-semibold text-muted">{entry.time}</span>}
         <span className="block break-words font-semibold leading-snug" style={{ color: SUBJECT_COLOR[entry.tone] }}>
           {entry.subject}
@@ -82,6 +94,7 @@ export function Agenda({
   marked,
   onOpen,
   onPeople,
+  onComplete,
   onFooter,
 }: {
   content: SheetContent;
@@ -91,6 +104,8 @@ export function Agenda({
   onOpen: (entry: Engagement) => void;
   /** Gives each meeting a button for its link, contact and attendees, instead of ones to join and call. */
   onPeople?: (entry: Engagement) => void;
+  /** Gives each meeting a tick to take it off the sheet as complete. */
+  onComplete?: (entry: Engagement) => void;
   /** Lets footer lines be opened. */
   onFooter?: (entry: Engagement) => void;
 }) {
@@ -111,7 +126,7 @@ export function Agenda({
           <h3 className="sticky top-0 z-10 -mx-1 bg-page px-1 py-1.5 text-sm font-semibold">{group.title}</h3>
           <ul className="space-y-2">
             {group.entries.map((entry) => (
-              <Meeting key={entry.id} entry={entry} marked={marked === entry.id} onOpen={onOpen} onPeople={onPeople} />
+              <Meeting key={entry.id} entry={entry} marked={marked === entry.id} onOpen={onOpen} onPeople={onPeople} onComplete={onComplete} />
             ))}
           </ul>
         </section>

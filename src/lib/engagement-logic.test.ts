@@ -4,8 +4,10 @@ import {
   blankEngagement,
   compareEngagements,
   invertChange,
+  isOver,
   isPast,
   mergeSheet,
+  parseTimeEnd,
   parseTimeStart,
 } from "./engagement-logic";
 import type { Engagement, SheetChange } from "./types";
@@ -118,5 +120,49 @@ describe("sheet changes", () => {
     const back = invertChange(change, list, sheet);
     expect(applyToEngagements(changed, back)[0]).toEqual({ ...list[0], format: { subject: null, venue } });
     expect(mergeSheet(mergeSheet(sheet, change.sheet), back.sheet)).toEqual(sheet);
+  });
+});
+
+describe("when a meeting is over", () => {
+  const at = (time: string | null, more: Partial<Engagement> = {}) => ({
+    ...blankEngagement("Meeting"),
+    id: "x",
+    date: "2026-12-09",
+    time,
+    // Added the day before, so the sheet had it before it began.
+    createdAt: "2026-12-08T04:30:00.000Z",
+    updatedAt: "2026-12-08T04:30:00.000Z",
+    ...more,
+  });
+  const now = (hour: number, minute = 0) => ({ today: "2026-12-09", minutes: hour * 60 + minute });
+
+  it("reads the end of a range, or else the start", () => {
+    expect(parseTimeEnd("11:00 AM - 01:00 PM")).toBe(13 * 60);
+    expect(parseTimeEnd("11:00 - 01:00 PM")).toBe(13 * 60);
+    expect(parseTimeEnd("11:30 AM - 1:00")).toBe(13 * 60);
+    expect(parseTimeEnd("07:00 PM onwards")).toBe(19 * 60);
+    expect(parseTimeEnd("11:00 PM - 01:00 AM")).toBe(23 * 60);
+    expect(parseTimeEnd("Evening")).toBeNull();
+  });
+
+  it("leaves the sheet an hour after it ends", () => {
+    expect(isOver(at("10:30 AM"), now(11, 29))).toBe(false);
+    expect(isOver(at("10:30 AM"), now(11, 30))).toBe(true);
+    expect(isOver(at("11:00 AM - 01:00 PM"), now(13, 59))).toBe(false);
+    expect(isOver(at("11:00 AM - 01:00 PM"), now(14, 0))).toBe(true);
+  });
+
+  it("stays all day without a time, until ticked off, and on later days", () => {
+    expect(isOver(at(null), now(23, 59))).toBe(false);
+    expect(isOver(at("Evening"), now(23, 59))).toBe(false);
+    expect(isOver(at(null, { doneAt: "2026-12-09T05:00:00.000Z" }), now(9))).toBe(true);
+    expect(isOver(at("10:30 AM", { date: "2026-12-10" }), now(23))).toBe(false);
+    expect(isOver(at(null, { date: "2026-12-08" }), now(0))).toBe(true);
+    expect(isOver(at("09:00 AM", { date: "2026-12-07", endDate: "2026-12-10" }), now(23))).toBe(false);
+  });
+
+  it("stays for the day when it was added after it was over", () => {
+    // Added at 2 PM in India for a meeting at 10 AM.
+    expect(isOver(at("10:00 AM", { createdAt: "2026-12-09T08:30:00.000Z" }), now(15))).toBe(false);
   });
 });

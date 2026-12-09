@@ -106,6 +106,7 @@ export const patchEngagementSchema = z
     contacts: contactsSchema,
     attendees: attendeesSchema,
     link: linkSchema,
+    doneAt: z.iso.datetime().nullable(),
     format: formatSchema,
     deletedAt: z.null(),
   })
@@ -136,6 +137,7 @@ export const sheetChangeSchema = z.object({
             contacts: contactsSchema,
             attendees: attendeesSchema,
             link: linkSchema,
+            doneAt: z.iso.datetime().nullable(),
             format: formatSchema,
             deletedAt: z.iso.datetime().nullable(),
           })
