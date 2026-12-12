@@ -16,16 +16,18 @@ export const baseStyle = (base: CellBase): CSSProperties => ({
   ...sizeStyle(base.size, base.fit),
   color: base.color,
   textAlign: base.align,
+  fontWeight: base.bold === false ? 400 : undefined,
+  textDecoration: base.strike ? "line-through" : undefined,
 });
 
-/** Only what differs from the cell, which is bold Calibri in its own colour. */
+/** Only what differs from the cell, which is Calibri in its own colour, bold or not as its kind is. */
 export const runStyle = (run: RichStyle, base: CellBase): CSSProperties => ({
   ...(run.size ? sizeStyle(run.size, fittedSize(run, base)) : {}),
   color: run.color,
   backgroundColor: run.highlight,
-  fontWeight: run.bold === false ? 400 : undefined,
+  fontWeight: run.bold === false ? 400 : run.bold === true ? 700 : undefined,
   fontStyle: run.italic ? "italic" : undefined,
-  textDecoration: run.underline ? "underline" : undefined,
+  textDecoration: run.underline ? (base.strike ? "underline line-through" : "underline") : undefined,
   fontFamily: run.font && FONT[run.font],
 });
 

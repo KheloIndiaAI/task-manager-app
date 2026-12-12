@@ -98,7 +98,8 @@ summary {
   font-size: calc(var(--pt) * var(--full));
 }
 .sheet-title {
-  padding: 1px 0 calc(var(--pt) * 8 * var(--space));
+  padding: 1px 0 0;
+  margin-bottom: calc(var(--pt) * 8 * var(--space));
 }
 .sheet-cell {
   cursor: text;

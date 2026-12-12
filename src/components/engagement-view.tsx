@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useRouter } from "next/navigation";
@@ -35,7 +35,7 @@ import {
   type CursorStart,
 } from "./sheet-cell-editor";
 import { sheetFonts } from "./sheet-fonts";
-import { sheetGrid, SheetTable } from "./sheet-table";
+import { sheetGrid, SheetTable, SheetTitle } from "./sheet-table";
 import { baseStyle, SheetText } from "./sheet-text";
 import { SheetToolbar } from "./sheet-toolbar";
 import { btn, Empty, Sheet } from "./ui";
@@ -91,6 +91,7 @@ export function EngagementView() {
     addEngagement,
     deleteEngagements,
     completeEngagements,
+    cancelEngagements,
     saveSheet,
     saveState,
     flushSheet,
@@ -262,6 +263,19 @@ export function EngagementView() {
     completeEngagements(meetings, done);
   };
 
+  /** Cancels meetings, or takes that back. They stay on the sheet, struck through. */
+  const cancel = (list: Engagement[], cancelled: boolean) => {
+    const meetings = list.filter((item) => !item.footer);
+    if (meetings.length === 0) return;
+    flushSync(commit);
+    setOpen(null);
+    setEditor(null);
+    setRange(null);
+    setFrozen(null);
+    cancelEngagements(meetings, cancelled);
+  };
+  const allCancelled = (list: Engagement[]) => list.some((item) => !item.footer) && list.every((item) => item.footer || item.cancelledAt);
+
   const openPeople = (id: string) => {
     flushSync(close);
     setPeopleId(id);
@@ -401,7 +415,7 @@ export function EngagementView() {
     openAt(key, "end");
   };
 
-  // The lines of the grey box under the table, which each get a button to delete them.
+  // The lines of the box under the table, which each get a button to delete them.
   const boxKeys = new Set(sheet.box?.rows.flatMap((row) => (row.kind === "notes" ? row.cells : row.kind === "entry" ? [row.subject] : [row.cell])).map((cell) => cell.key));
 
   const draw = (cell: SheetCell, className = "") => {
@@ -657,7 +671,7 @@ export function EngagementView() {
               <p>
                 Type, record or upload a note with the panel <span className="min-[960px]:hidden">above</span>
                 <span className="hidden min-[960px]:inline">on the right</span> — meetings, calls and travel are picked out and
-                added here. Start a line with Footer to put it in the grey box at the bottom.
+                added here. Start a line with Footer to put it in the box at the bottom.
               </p>
             </Empty>
           ) : (
@@ -688,6 +702,9 @@ export function EngagementView() {
                   onPeople={() => entry && openPeople(entry.id)}
                   canComplete={doomed.some((item) => !item.footer)}
                   onComplete={() => complete(doomed)}
+                  canCancel={doomed.some((item) => !item.footer)}
+                  cancelled={allCancelled(doomed)}
+                  onCancel={() => cancel(doomed, !allCancelled(doomed))}
                   onUndo={undo}
                   onRedo={redo}
                   onStyle={(patch) => {
@@ -721,9 +738,7 @@ export function EngagementView() {
                   onClick={onClick}
                   onKeyDown={onKeyDown}
                 >
-                  <div data-cell={sheet.title.key} className="sheet-title" style={{ "--fit-space": sheet.scale.page.space } as CSSProperties}>
-                    {draw(sheet.title)}
-                  </div>
+                  <SheetTitle sheet={sheet} draw={draw} />
                   {isEmpty ? (
                     <p className="py-6 text-center text-sm">Nothing left upcoming. Past entries are below.</p>
                   ) : (
@@ -736,9 +751,9 @@ export function EngagementView() {
                   </span>
                   <span className="hidden pointer-coarse:inline">Tap any text to edit it, then use the buttons above.</span>{" "}
                   {isOverfull(sheet, measureByTable)
-                    ? "There is too much here for one page, even at the smallest size."
+                    ? "This is more than one page holds at a readable size, so it goes on to a second page, with the headings again."
                     : isShrunk(sheet)
-                      ? "Text is made smaller on the printed page, from the bottom up, so that everything fits on one page."
+                      ? "The space between meetings is made a little tighter so that everything fits on one page. The text stays at full size."
                       : "Everything fits on one page at full size."}
                 </p>
               </div>
@@ -776,6 +791,7 @@ export function EngagementView() {
             onClose={() => setShownId(null)}
             onEditPeople={() => setPeopleId(shown.id)}
             onComplete={(done) => complete([shown], done)}
+            onCancel={shown.footer ? undefined : (cancelled) => cancel([shown], cancelled)}
             onEdit={() => {
               setShownId(null);
               setDetailsId(shown.id);

@@ -16,6 +16,7 @@ export function blankEngagement(subject: string): NewEngagement {
     attendees: [],
     link: "",
     doneAt: null,
+    cancelledAt: null,
     deletedAt: null,
   };
 }
@@ -93,7 +94,8 @@ export function compareEngagements(a: Engagement, b: Engagement): number {
   if (date !== 0) return date;
   const end = (a.endDate ?? "").localeCompare(b.endDate ?? "");
   if (end !== 0) return end;
-  const place = ({ time }: Engagement) => (time ? (parseTimeStart(time) ?? 1440) : -1);
+  // A meeting with no time yet comes after the ones that have one.
+  const place = ({ time }: Engagement) => (time ? (parseTimeStart(time) ?? 1440) : 1441);
   return place(a) - place(b) || a.createdAt.localeCompare(b.createdAt);
 }
 

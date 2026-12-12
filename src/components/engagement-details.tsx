@@ -49,7 +49,7 @@ function EngagementForm({ initial, onSave, onDelete }: { initial: Details; onSav
         />
         <span>
           <span className="font-medium">Show in the footer</span>
-          <span className="block text-muted">The grey box at the bottom of the sheet, worded as written, with no date.</span>
+          <span className="block text-muted">The box at the bottom of the sheet, worded as written, with no date.</span>
         </span>
       </label>
       <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${draft.footer ? "hidden" : ""}`}>

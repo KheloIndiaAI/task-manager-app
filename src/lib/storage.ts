@@ -115,6 +115,7 @@ function upgradeEngagement(raw: Engagement): Engagement {
     attendees: raw.attendees ?? [],
     link: raw.link ?? "",
     doneAt: raw.doneAt ?? null,
+    cancelledAt: raw.cancelledAt ?? null,
     deletedAt: raw.deletedAt ?? null,
   };
 }

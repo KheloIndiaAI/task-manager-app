@@ -43,9 +43,13 @@ function Meeting({
       )}
       <button type="button" className={`min-w-0 flex-1 py-3 pr-3.5 text-left active:bg-raised ${onComplete ? "pl-0.5" : "pl-3.5"}`} onClick={() => onOpen(entry)}>
         {entry.time && <span className="block text-xs font-semibold text-muted">{entry.time}</span>}
-        <span className="block break-words font-semibold leading-snug" style={{ color: SUBJECT_COLOR[entry.tone] }}>
+        <span
+          className={`block break-words font-semibold leading-snug ${entry.cancelledAt ? "line-through opacity-60" : ""}`}
+          style={{ color: SUBJECT_COLOR[entry.tone] }}
+        >
           {entry.subject}
         </span>
+        {entry.cancelledAt && <span className="mt-0.5 block text-xs font-semibold uppercase tracking-wide text-muted">Cancelled</span>}
         {entry.venue && (
           <span className="mt-1 flex items-start gap-1.5 text-sm text-muted">
             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />

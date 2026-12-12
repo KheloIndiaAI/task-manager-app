@@ -103,6 +103,8 @@ export interface Engagement {
   link: string;
   /** When it was ticked off as complete, which takes it off the sheet. */
   doneAt: string | null;
+  /** When it was called off. It stays on the sheet, struck through, until its time is over. */
+  cancelledAt?: string | null;
   /** How the fields above are laid out on the sheet. Ignored for a field whose words have since changed. */
   format?: EngagementFormat;
   deletedAt: string | null;

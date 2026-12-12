@@ -30,7 +30,7 @@ const entry = (date: string | null, time: string | null, subject: string, venue 
 const words = (cell: SheetCell | null | undefined) => cell && plainText(cell.text);
 
 describe("buildDay", () => {
-  it("puts the date on its own line above timed entries", () => {
+  it("puts the date in a band of its own above the day's meetings", () => {
     const day = buildDay("2026-12-09", [entry("2026-12-09", "03:00 PM", "A"), entry("2026-12-09", "04:00 PM", "B")]);
     expect(day.lines.map((line) => [words(line.date), words(line.time), words(line.subject)])).toEqual([
       ["09.12.2026 (Wed)", null, null],
@@ -39,23 +39,48 @@ describe("buildDay", () => {
     ]);
   });
 
-  it("keeps an untimed entry, or a lone short time, on the date's line", () => {
+  it("gives every meeting a line of its own, with or without a time", () => {
     const lines = (time: string | null) => buildDay("2026-12-14", [entry("2026-12-14", time, "A")]).lines;
-    expect(lines(null)).toHaveLength(1);
-    expect(lines("9 AM")).toHaveLength(1);
-    expect(lines("05:00 PM")).toHaveLength(2);
+    expect(lines(null)).toHaveLength(2);
+    expect(lines("9 AM")).toHaveLength(2);
+    expect(lines(null)[1].subject && words(lines(null)[1].subject)).toBe("A");
   });
 
-  it("shades weekends and Fridays, unless a colour was picked", () => {
+  it("lists meetings without a time after the ones that have one", () => {
+    const date = "2026-12-14";
+    const sheet = assembleSheet(
+      sheetContent([entry(date, null, "Untimed"), entry(date, "03:00 PM", "Later"), entry(date, "11:00 AM", "Earlier")], EMPTY_FORMAT, "2026-12-12")
+    );
+    expect(sheet.days[0].lines.map((line) => words(line.subject) ?? "date")).toEqual(["date", "Earlier", "Later", "Untimed"]);
+  });
+
+  it("strikes a cancelled meeting through and greys it, without taking it off", () => {
+    const date = "2026-12-14";
+    const cancelled = { ...entry(date, "11:00 AM", "Called off", "Hall"), cancelledAt: "2026-12-12T00:00:00Z" };
+    const [, line] = buildDay(date, [cancelled]).lines;
+    for (const cell of [line.time, line.subject, line.venue?.cell]) {
+      expect(cell?.base.strike).toBe(true);
+      expect(cell?.base.color).toBe(SHEET_COLOR.cancelled);
+    }
+    expect(buildDay(date, [entry(date, "11:00 AM", "On")]).lines[1].subject?.base.strike).toBeUndefined();
+  });
+
+  it("shows when the sheet was last updated, with the time", () => {
+    const list = [entry("2026-12-14", "11:00 AM", "A"), { ...entry("2026-12-14", "12:00 PM", "B"), updatedAt: "2026-12-12T04:10:00Z" }];
+    expect(words(assembleSheet(sheetContent(list, EMPTY_FORMAT, "2026-12-12")).stamp)).toBe("Updated Sat 12 Dec 2026, 9:40 AM");
+    expect(assembleSheet(sheetContent([], EMPTY_FORMAT, "2026-12-12")).stamp).toBeNull();
+  });
+
+  it("tints weekend bands, unless a colour was picked", () => {
     const fill = (date: string) => buildDay(date, [entry(date, null, "A")]).fill;
     expect(buildDay("2026-12-05", [entry("2026-12-05", null, "A")], { cells: {}, fills: { "2026-12-05": "#ffff00" } }).fill).toBe(
       "#ffff00"
     );
     expect(["2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"].map(fill)).toEqual([
-      SHEET_COLOR.shaded,
+      SHEET_COLOR.band,
       SHEET_COLOR.weekend,
       SHEET_COLOR.weekend,
-      SHEET_COLOR.plain,
+      SHEET_COLOR.band,
     ]);
   });
 
@@ -63,7 +88,7 @@ describe("buildDay", () => {
     const date = "2026-12-04";
     const lines = buildDay(date, [entry(date, "10:00 AM", "A", "Hall"), entry(date, "11:00 AM", "B", "Hall"), entry(date, "02:00 PM", "C", "VC")]).lines;
     expect(lines.map(({ subject, venue }) => [words(subject), venue && words(venue.cell), venue?.span])).toEqual([
-      [null, null, 1],
+      [null, null, undefined],
       ["A", "Hall", 1],
       ["B", "Hall", 1],
       ["C", "VC", 1],
@@ -72,7 +97,7 @@ describe("buildDay", () => {
 
   it("drops saved formatting once the words have changed elsewhere", () => {
     const item = { ...entry("2026-12-14", null, "Budget review"), format: { subject: [{ runs: [{ text: "Budget  review", color: "#ff0000" }] }] } };
-    const run = (value: Engagement) => buildDay("2026-12-14", [value]).lines[0].subject?.text[0].runs[0];
+    const run = (value: Engagement) => buildDay("2026-12-14", [value]).lines[1].subject?.text[0].runs[0];
     expect(run(item)?.color).toBe("#ff0000");
     expect(run({ ...item, subject: "Budget meeting" })).toEqual({ text: "Budget meeting" });
   });
@@ -82,21 +107,13 @@ describe("today's entries", () => {
   const date = "2026-12-07";
   const day = (list: Engagement[]) => assembleSheet(sheetContent(list, EMPTY_FORMAT, date)).days[0];
 
-  it("have a blank line between each of them, and other days don't", () => {
-    const list = [entry(date, "11:00 AM", "A", "SAI"), entry(date, "04:00 PM", "B", "SAI"), entry(date, "04:00 PM", "C", "SAI")];
+  it("are kept apart by hairlines like any other day's, not blank lines", () => {
+    const list = [entry(date, "11:00 AM", "A", "SAI"), entry(date, "04:00 PM", "B", "SAI"), entry(date, "05:00 PM", "C", "VC")];
     const lines = day(list).lines;
-    expect(lines.map((line) => (line.gap ? "gap" : (words(line.subject) ?? "date")))).toEqual(["date", "A", "gap", "B", "gap", "C"]);
-    expect(assembleSheet(sheetContent(list, EMPTY_FORMAT, "2026-12-06")).days[0].lines.some((line) => line.gap)).toBe(false);
-  });
-
-  it("lets each venue use the blank line under its meeting", () => {
-    const lines = day([entry(date, "11:00 AM", "A", "SAI"), entry(date, "04:00 PM", "B", "SAI"), entry(date, "05:00 PM", "C", "VC")]).lines;
-    expect(lines.map(({ venue }) => venue && [words(venue.cell), venue.span])).toEqual([
-      [null, 1],
-      ["SAI", 2],
-      null,
-      ["SAI", 2],
-      null,
+    expect(lines.map((line) => (line.gap ? "gap" : (words(line.subject) ?? "date")))).toEqual(["date", "A", "B", "C"]);
+    expect(lines.slice(1).map(({ venue }) => venue && [words(venue.cell), venue.span])).toEqual([
+      ["SAI", 1],
+      ["SAI", 1],
       ["VC", 1],
     ]);
   });
@@ -170,7 +187,7 @@ describe("the same meeting listed twice", () => {
 describe("subjectText", () => {
   it("sets only attendance remarks in black", () => {
     expect(subjectText("Review ( Director Sir Will Attend)")).toEqual([
-      { runs: [{ text: "Review " }, { text: "( Director Sir Will Attend)", color: "#000000" }] },
+      { runs: [{ text: "Review " }, { text: "( Director Sir Will Attend)", color: SHEET_COLOR.remark }] },
     ]);
     expect(subjectText("Flight ( Terminal - 3 Delhi)")).toEqual([{ runs: [{ text: "Flight ( Terminal - 3 Delhi)" }] }]);
   });
@@ -252,7 +269,7 @@ describe("exports", () => {
     expect(codes.join()).toContain("<00740069>");
   });
 
-  it("writes a one-page PDF however long the schedule or a day gets", async () => {
+  it("keeps the text at full size, on one page while it fits and on more after that", async () => {
     const pages = async (entries: Engagement[]) => {
       const pdf = Buffer.from(await engagementPdf(build(entries))).toString("latin1");
       expect(pdf.startsWith("%PDF-")).toBe(true);
@@ -262,11 +279,11 @@ describe("exports", () => {
     expect(await pages(list)).toBe(1);
     const long = "word ".repeat(40).trim();
     // Each its own meeting, since the same one listed twice is shown once.
-    expect(await pages(Array.from({ length: 30 }, (_, index) => entry("2026-12-04", "10:00 AM", `${long} ${index}`)))).toBe(1);
-    expect(await pages(Array.from({ length: 60 }, (_, index) => entry(`2026-12-${10 + (index % 20)}`, "10:00 AM", `Review ${index}`)))).toBe(1);
+    expect(await pages(Array.from({ length: 25 }, (_, index) => entry(`2026-12-${10 + (index % 5)}`, "10:00 AM", `Review ${index}`)))).toBe(1);
     expect(await pages([entry("2026-12-04", "10:00 AM", "x".repeat(200), "y".repeat(200))])).toBe(1);
-    // Past what any readable size can hold, it goes on to more pages rather than losing rows.
-    expect(await pages(Array.from({ length: 300 }, (_, index) => entry("2026-12-04", "10:00 AM", `${long} ${index}`)))).toBeGreaterThan(1);
+    // A busy week goes on to a second page rather than making the text too small to read.
+    expect(await pages(Array.from({ length: 60 }, (_, index) => entry(`2026-12-${10 + (index % 20)}`, "10:00 AM", `Review ${index}`)))).toBe(2);
+    expect(await pages(Array.from({ length: 300 }, (_, index) => entry("2026-12-04", "10:00 AM", `${long} ${index}`)))).toBeGreaterThan(2);
     // Several whole PDFs, so it needs longer than the default when the image tests run alongside.
   }, 30_000);
 });

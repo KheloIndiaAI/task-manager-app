@@ -95,10 +95,10 @@ describe("compareEngagements", () => {
     ]);
   });
 
-  it("puts an entry without a time first in its day, and one with an unreadable time last", () => {
+  it("puts an entry without a time after the day's timed ones, even one with an unreadable time", () => {
     const at = (id: string, time: string | null) => entry({ id, date: "2026-06-15", time, createdAt: `2026-06-0${id}T00:00:00Z` });
     const list = [at("1", "02:00 PM"), at("2", "—"), at("3", "10:00 AM"), at("4", null)];
-    expect(list.sort(compareEngagements).map((item) => item.id)).toEqual(["4", "3", "1", "2"]);
+    expect(list.sort(compareEngagements).map((item) => item.id)).toEqual(["3", "1", "2", "4"]);
   });
 });
 

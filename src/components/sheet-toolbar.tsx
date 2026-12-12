@@ -7,6 +7,7 @@ import {
   AlignRight,
   Baseline,
   BetweenHorizontalStart,
+  Ban,
   Bold,
   CircleCheck,
   Highlighter,
@@ -101,6 +102,9 @@ export interface SheetToolbarProps {
   hasMeeting: boolean;
   /** Whether a row is selected that can be ticked off as complete. */
   canComplete: boolean;
+  /** Whether a meeting is selected that can be cancelled, and whether every one selected already is. */
+  canCancel: boolean;
+  cancelled: boolean;
   canDelete: boolean;
   onUndo: () => void;
   onRedo: () => void;
@@ -114,6 +118,7 @@ export interface SheetToolbarProps {
   onDetails: () => void;
   onPeople: () => void;
   onComplete: () => void;
+  onCancel: () => void;
   onDeleteRow: () => void;
   status: ReactNode;
 }
@@ -126,6 +131,8 @@ export function SheetToolbar({
   hasRow,
   hasMeeting,
   canComplete,
+  canCancel,
+  cancelled,
   canDelete,
   onUndo,
   onRedo,
@@ -139,6 +146,7 @@ export function SheetToolbar({
   onDetails,
   onPeople,
   onComplete,
+  onCancel,
   onDeleteRow,
   status,
 }: SheetToolbarProps) {
@@ -223,6 +231,13 @@ export function SheetToolbar({
           <Tool icon={UserPlus} label="Link, contact and attendees" disabled={!hasMeeting} onClick={onPeople} />
           <Tool icon={SlidersHorizontal} label="Date, time and type" disabled={!hasRow} onClick={onDetails} />
           <Tool icon={CircleCheck} label="Mark complete" disabled={!canComplete} onClick={onComplete} />
+          <Tool
+            icon={Ban}
+            label={cancelled ? "Not cancelled after all" : "Cancel meeting (strike it through)"}
+            disabled={!canCancel}
+            pressed={canCancel && cancelled}
+            onClick={onCancel}
+          />
           <Tool icon={Trash2} label="Delete row" disabled={!canDelete} onClick={onDeleteRow} />
         </Group>
         <span className="ml-auto shrink-0 pl-2 pr-1 text-xs text-muted" aria-live="polite">

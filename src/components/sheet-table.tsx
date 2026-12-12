@@ -1,16 +1,15 @@
 import type { CSSProperties, ReactNode } from "react";
 import { columnWidths, SHEET, SHEET_COLOR, type EngagementSheet, type SheetCell, type SheetDay } from "@/lib/engagement-sheet";
-import { noteWidths } from "@/lib/sheet-layout";
+import { BOX_INSET, noteWidths } from "@/lib/sheet-layout";
 import { measureByTable } from "@/lib/sheet-measure";
+import { baseStyle, SheetText } from "./sheet-text";
 
-const columnLine = `1px solid ${SHEET_COLOR.columnLine}`;
-const rowLine = `1px solid ${SHEET_COLOR.rowLine}`;
-const venueLine = `1px solid ${SHEET_COLOR.venueLine}`;
+const hairline = `1px solid ${SHEET_COLOR.hairline}`;
 
 const points = (value: number) => `calc(var(--pt) * ${value})`;
 const spaced = (value: number) => `calc(var(--pt) * var(--space) * ${value})`;
 const textSides = { paddingLeft: points(SHEET.cellLeft), paddingRight: points(SHEET.cellRight) };
-const venueSides = { paddingLeft: points(SHEET.venueSide), paddingRight: points(SHEET.venueSide) };
+const venueSides = { paddingLeft: points(SHEET.venueSide), paddingRight: points(SHEET.cellRight) };
 const fitSpace = (space: number) => ({ "--fit-space": space }) as CSSProperties;
 
 /** Draws a cell. The one being edited is drawn differently from the rest. */
@@ -19,66 +18,65 @@ type DrawCell = (cell: SheetCell, className?: string) => ReactNode;
 // Rows are too close together to hit with a finger, so a phone gets some room under each.
 const TOUCH = "max-sm:pb-3";
 
+/** The title on the left, when the sheet was last updated on the right, and a navy rule under them. */
+export function SheetTitle({ sheet, draw }: { sheet: EngagementSheet; draw: DrawCell }) {
+  return (
+    <div
+      data-cell={sheet.title.key}
+      className="sheet-title flex items-end justify-between gap-3"
+      style={{ ...fitSpace(sheet.scale.page.space), borderBottom: `${points(SHEET.titleRule)} solid ${SHEET_COLOR.header}` }}
+    >
+      <div className="min-w-0 flex-1">{draw(sheet.title)}</div>
+      {sheet.stamp && (
+        <div className="shrink-0 whitespace-nowrap" style={{ ...baseStyle(sheet.stamp.base), paddingBottom: points(3) }}>
+          <SheetText text={sheet.stamp.text} base={sheet.stamp.base} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DayRows({ day, firstRow, draw }: { day: SheetDay; firstRow: number; draw: DrawCell }) {
   return (
-    <tbody className="break-inside-avoid" style={{ background: day.fill, ...fitSpace(day.scale.space) }}>
-      {day.lines.map(({ id, date, time, subject, venue, gap }, index) => {
-        const isFirst = index === 0;
-        const isLast = index === day.lines.length - 1;
-        const edge: CSSProperties = {
-          paddingTop: isFirst ? spaced(SHEET.cellTop) : 0,
-          paddingBottom: isLast ? spaced(SHEET.cellBottom) : 0,
-          borderTop: isFirst ? rowLine : undefined,
-          borderBottom: isLast ? rowLine : undefined,
-        };
-        // Clicking beside a date that stands alone opens the first entry under it.
-        const next = day.lines[index + 1];
+    <tbody className="break-inside-avoid" style={fitSpace(day.scale.space)}>
+      {/* White space above the day's band. */}
+      <tr aria-hidden>
+        <td colSpan={3} style={{ height: spaced(SHEET.dayGap), padding: 0 }} />
+      </tr>
+      {day.lines.map(({ id, date, time, subject, venue }, index) => {
         const at = { "data-row": firstRow + index };
-        return (
-          <tr key={id} className="align-top">
-            <td
-              {...at}
-              data-col={0}
-              data-cell={(date ?? time)?.key}
-              style={{ ...edge, ...textSides, borderLeft: columnLine, borderRight: columnLine }}
-            >
-              {date && time ? (
-                <div className="flex flex-wrap" style={{ columnGap: points(2.5) }}>
-                  {draw(date)}
-                  {draw(time, "min-w-[1em] flex-1")}
-                </div>
-              ) : (
-                (date ?? time) && draw((date ?? time)!)
-              )}
-            </td>
-            <td {...at} data-col={1} data-cell={(subject ?? next?.subject)?.key} style={{ ...edge, ...textSides }}>
-              {subject && draw(subject, TOUCH)}
-              {/* The blank line between two of today's entries. */}
-              {gap && (
-                <div aria-hidden style={{ "--full": gap.size, "--fit": gap.fit } as CSSProperties}>
-                  <br />
-                </div>
-              )}
-            </td>
-            {venue && (
+        if (date) {
+          return (
+            <tr key={id} className="align-top">
               <td
+                colSpan={3}
                 {...at}
-                data-col={2}
-                data-cell={(venue.cell ?? next?.venue?.cell)?.key}
-                rowSpan={venue.span}
-                style={{
-                  ...edge,
-                  ...venueSides,
-                  paddingBottom: index + venue.span === day.lines.length ? spaced(SHEET.cellBottom) : 0,
-                  borderLeft: venueLine,
-                  borderRight: venueLine,
-                  borderTop: isFirst ? venueLine : undefined,
-                  borderBottom: index + venue.span === day.lines.length ? venueLine : undefined,
-                }}
+                data-col={0}
+                data-cell={date.key}
+                style={{ ...textSides, background: day.fill, paddingTop: spaced(SHEET.bandTop), paddingBottom: spaced(SHEET.bandBottom) }}
               >
-                {venue.cell && draw(venue.cell)}
+                {draw(date)}
               </td>
-            )}
+            </tr>
+          );
+        }
+        // Meetings after the first in a day have a hairline above them.
+        const edge: CSSProperties = {
+          paddingTop: spaced(SHEET.rowTop),
+          paddingBottom: spaced(SHEET.rowBottom),
+          borderTop: day.lines[index - 1]?.date ? undefined : hairline,
+        };
+        return (
+          <tr key={id} className="align-baseline">
+            <td {...at} data-col={0} data-cell={time?.key} style={{ ...edge, ...textSides }}>
+              {time && draw(time)}
+            </td>
+            <td {...at} data-col={1} data-cell={subject?.key} style={{ ...edge, ...textSides }}>
+              {subject && draw(subject, TOUCH)}
+            </td>
+            <td {...at} data-col={2} data-cell={venue?.cell?.key} style={{ ...edge, ...venueSides, borderLeft: hairline }}>
+              {venue?.cell && draw(venue.cell)}
+            </td>
           </tr>
         );
       })}
@@ -88,21 +86,31 @@ function DayRows({ day, firstRow, draw }: { day: SheetDay; firstRow: number; dra
 
 function BoxRows({ box, space, firstRow, draw }: { box: NonNullable<EngagementSheet["box"]>; space: number; firstRow: number; draw: DrawCell }) {
   const last = box.rows.length - 1;
+  const boxSides = { paddingLeft: points(BOX_INSET), paddingRight: points(SHEET.cellRight) };
   return (
-    <tbody className="break-inside-avoid" style={{ background: SHEET_COLOR.box, border: rowLine, ...fitSpace(space) }}>
+    <tbody className="break-inside-avoid" style={fitSpace(space)}>
+      {/* White space above the box. */}
+      <tr aria-hidden>
+        <td colSpan={3} style={{ height: spaced(SHEET.boxGap), padding: 0 }} />
+      </tr>
       {box.rows.map((row, index) => {
         const edge: CSSProperties = {
-          paddingTop: index === 0 ? spaced(SHEET.boxTop) : 0,
-          paddingBottom: index === last ? spaced(SHEET.boxBottom) : 0,
+          background: SHEET_COLOR.box,
+          paddingTop: spaced((index === 0 ? SHEET.boxTop : 0) + 1),
+          paddingBottom: spaced((index === last ? SHEET.boxBottom : 0) + 1),
+          borderTop: index === 0 ? hairline : undefined,
+          borderBottom: index === last ? hairline : undefined,
         };
+        const bar = { borderLeft: `${points(SHEET.boxBar)} solid ${SHEET_COLOR.header}` };
+        const end = { borderRight: hairline };
         const at = { "data-row": firstRow + index };
         if (row.kind === "entry") {
           return (
             <tr key={row.id} className="align-top">
-              <td colSpan={2} {...at} data-col={1} data-cell={row.subject.key} style={{ ...textSides, ...edge }}>
+              <td colSpan={2} {...at} data-col={1} data-cell={row.subject.key} style={{ ...boxSides, ...edge, ...bar }}>
                 {draw(row.subject, TOUCH)}
               </td>
-              <td {...at} data-col={2} data-cell={row.venue.key} style={{ ...venueSides, ...edge }}>
+              <td {...at} data-col={2} data-cell={row.venue.key} style={{ ...venueSides, ...edge, ...end }}>
                 {draw(row.venue)}
               </td>
             </tr>
@@ -111,7 +119,7 @@ function BoxRows({ box, space, firstRow, draw }: { box: NonNullable<EngagementSh
         if (row.kind === "notes") {
           return (
             <tr key={row.id} className="align-top">
-              <td colSpan={3} {...at} data-col={0} style={{ ...textSides, ...edge }}>
+              <td colSpan={3} {...at} data-col={0} style={{ ...boxSides, ...edge, ...bar, ...end }}>
                 <div
                   className="grid"
                   style={{
@@ -129,7 +137,7 @@ function BoxRows({ box, space, firstRow, draw }: { box: NonNullable<EngagementSh
         }
         return (
           <tr key={row.id} className="align-top">
-            <td colSpan={3} {...at} data-col={0} data-cell={row.cell.key} style={{ ...textSides, ...edge }}>
+            <td colSpan={3} {...at} data-col={0} data-cell={row.cell.key} style={{ ...boxSides, ...edge, ...bar, ...end }}>
               {draw(row.cell, TOUCH)}
             </td>
           </tr>
@@ -150,14 +158,20 @@ export function SheetTable({ sheet, draw }: { sheet: EngagementSheet; draw: Draw
     <table className="w-full table-fixed border-collapse" style={{ "--date-column": `${(date / total) * 100}%` } as CSSProperties}>
       <colgroup>
         {/* Phones show the text at its normal size, so their columns stay as they are. */}
-        <col className="w-[88px] sm:w-[var(--date-column)] print:w-[var(--date-column)]" />
+        <col className="w-[72px] sm:w-[var(--date-column)] print:w-[var(--date-column)]" />
         <col />
-        <col className="w-[78px] sm:w-[19.5%]" />
+        <col className="w-[78px] sm:w-[21.4%]" />
       </colgroup>
       <thead style={fitSpace(page.space)}>
-        <tr style={{ background: SHEET_COLOR.header, height: spaced(SHEET.headerHeight) }}>
-          {sheet.headings.map((heading) => (
-            <th key={heading.key} scope="col" data-cell={heading.key} className="align-middle" style={{ border: columnLine, borderBottom: rowLine }}>
+        <tr style={{ height: spaced(SHEET.headerHeight) }}>
+          {sheet.headings.map((heading, column) => (
+            <th
+              key={heading.key}
+              scope="col"
+              data-cell={heading.key}
+              className="align-bottom"
+              style={{ ...(column === 2 ? venueSides : textSides), paddingBottom: points(3), borderBottom: `1px solid ${SHEET_COLOR.headLine}` }}
+            >
               {draw(heading)}
             </th>
           ))}
@@ -174,13 +188,12 @@ export function SheetTable({ sheet, draw }: { sheet: EngagementSheet; draw: Draw
 /** The cells as rows of three columns, numbered like the table above. A merged venue is in every row it covers. */
 export function sheetGrid(sheet: EngagementSheet): SheetCell[][][] {
   const list = (...cells: (SheetCell | null | undefined)[]) => cells.filter((cell) => cell !== null && cell !== undefined);
-  const days = sheet.days.flatMap((day) => {
-    let venue: SheetCell | null = null;
-    return day.lines.map((line) => {
-      if (line.venue) venue = line.venue.cell;
-      return [list(line.date, line.time), list(line.subject), list(venue)];
-    });
-  });
+  // A day's band runs across the page, so its date is in all three columns.
+  const days = sheet.days.flatMap((day) =>
+    day.lines.map((line) =>
+      line.date ? [[line.date], [line.date], [line.date]] : [list(line.time), list(line.subject), list(line.venue?.cell)]
+    )
+  );
   const box = (sheet.box?.rows ?? []).map((row) =>
     row.kind === "entry"
       ? [[row.subject], [row.subject], [row.venue]]
