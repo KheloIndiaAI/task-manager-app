@@ -1,4 +1,4 @@
-import { formatDay, isRealDate, weekdayIndex } from "./dates";
+import { APP_TIMEZONE, formatDay, isRealDate, weekdayIndex } from "./dates";
 import type { Clock } from "./dates";
 import { compareEngagements, dayKey, isOver, isPast, withoutDuplicates } from "./engagement-logic";
 import { lineText, plainText, richText, squeeze, tidy, type Alignment, type RichRun, type RichText, type SheetFont } from "./rich-text";
@@ -6,20 +6,35 @@ import type { Engagement, EngagementFormat, EngagementTone, SheetFormat } from "
 
 /** Measured from the office's own schedule document, in points on an A4 page. */
 export const SHEET = {
-  columns: [108, 306, 100],
-  headings: ["DATE/TIME", "SUBJECT", "VENUE"],
+  columns: [74, 330, 110],
+  headings: ["TIME", "SUBJECT", "VENUE"],
   entrySize: 11,
   smallSize: 10,
   headingSize: 8,
+  titleSize: 15,
+  /** "Updated ..." on the right of the title. */
+  stampSize: 8.5,
   cellLeft: 5,
   cellRight: 1,
-  cellTop: 5,
-  cellBottom: 3.5,
-  venueSide: 1.5,
-  headerHeight: 21,
+  /** Above and below each meeting's text, inside the hairlines between meetings. */
+  rowTop: 3.5,
+  rowBottom: 3,
+  /** Above and below the date in the band that starts each day. */
+  bandTop: 3,
+  bandBottom: 2.5,
+  /** The white space above each day's band. */
+  dayGap: 7,
+  venueSide: 6,
+  /** From the headings' text to the rule under them. */
+  headerHeight: 14,
+  /** The rule under the title, and the space under it. */
+  titleRule: 1.5,
   titleGap: 8,
-  boxTop: 5,
-  boxBottom: 3.5,
+  boxGap: 10,
+  boxTop: 6,
+  boxBottom: 5,
+  /** The navy bar down the left of the box under the table. */
+  boxBar: 3,
   /** Between two footer notes set side by side. */
   noteGap: 12,
 } as const;
@@ -34,42 +49,48 @@ export function columnWidths(when = 1): [number, number, number] {
   return [wider, subject + date - wider, venue];
 }
 
+/** Calm and easy on the eyes, and still clear when printed in black and white. */
 export const SHEET_COLOR = {
-  header: "#2f5496",
-  heading: "#ffffff",
-  date: "#1c4587",
-  time: "#660000",
-  venue: "#20124d",
-  remark: "#000000",
-  boxVenue: "#1155cc",
-  note: "#2f5496",
-  columnLine: "#8c8c8c",
-  rowLine: "#404040",
-  venueLine: "#000000",
-  weekend: "#fce5cd",
-  shaded: "#f3f3f3",
-  box: "#cccccc",
+  /** The title, the rule under it, the dates and the bar beside the box under the table. */
+  header: "#24476b",
+  heading: "#52606d",
+  stamp: "#7b8794",
+  date: "#24476b",
+  time: "#1f2933",
+  venue: "#52606d",
+  remark: "#1f2933",
+  boxVenue: "#52606d",
+  note: "#24476b",
+  cancelled: "#8a939c",
+  /** Under the headings. */
+  headLine: "#1f2933",
+  /** Between meetings, beside the venues and round the box. */
+  hairline: "#d5dbe1",
+  /** The band each day starts with. */
+  band: "#eef2f6",
+  weekend: "#f6ece0",
+  box: "#ffffff",
   plain: "#ffffff",
 } as const;
 
 export const SUBJECT_COLOR: Record<EngagementTone, string> = {
-  normal: "#2f5496",
-  flag: "#ff0000",
-  travel: "#ff0000",
-  social: "#85200c",
+  normal: "#1f2933",
+  flag: "#b3261e",
+  travel: "#b3261e",
+  social: "#8a3b12",
 };
 
-export const SHEET_TITLE = "ENGAGEMENT";
+export const SHEET_TITLE = "ENGAGEMENTS";
 export const UNSCHEDULED_HEADING = "Meetings to be scheduled";
 export const EMPTY_FORMAT: SheetFormat = { cells: {}, fills: {} };
 
-/** How much smaller things are drawn so that everything fits one page; 1 is full size. */
+/** How much things are drawn larger or tighter; 1 is full size. Text never gets smaller than full size. */
 export interface Scale {
   /** Subjects and venues. */
   text: number;
   /** Dates and times. */
   when: number;
-  /** The space above and below each day. */
+  /** The space around each day and each meeting. */
   space: number;
   /** Sizes picked by hand in the editor. */
   manual: number;
@@ -79,7 +100,7 @@ export interface SheetScale {
   days: Scale[];
   /** The title and the headings. */
   page: Scale;
-  /** The grey box at the bottom. */
+  /** The box at the bottom. */
   box: Scale;
 }
 
@@ -87,6 +108,10 @@ export const FULL_SCALE: Scale = { text: 1, when: 1, space: 1, manual: 1 };
 
 export interface CellBase {
   color: string;
+  /** Text is bold unless this is false or the text itself says otherwise. */
+  bold?: boolean;
+  /** Struck through, for a cancelled meeting. */
+  strike?: boolean;
   align: Alignment;
   /** In points, before the sheet is fitted to one page. */
   size: number;
@@ -105,14 +130,14 @@ export interface SheetCell {
 
 export interface SheetLine {
   id: string;
-  /** Set on the first line of the day only. */
+  /** Set on the band that starts the day, which has nothing else and runs across the page. */
   date: SheetCell | null;
   time: SheetCell | null;
-  /** Null on a date that stands on a line of its own. */
+  /** Null on the day's band. */
   subject: SheetCell | null;
-  /** Null when the venue above covers this line too. */
+  /** Null on the day's band. */
   venue: { cell: SheetCell | null; span: number } | null;
-  /** Set on the blank line between two of today's entries, which is as tall as a line of text this size. */
+  /** Always null: meetings are kept apart by hairlines now, not by blank lines. */
   gap: CellBase | null;
 }
 
@@ -123,7 +148,7 @@ export interface SheetDay {
   date: string;
   /** The last day of a stretch, such as "26 to 30 Dec", or null for a single day. */
   endDate: string | null;
-  /** Today's entries have a blank line between them. */
+  /** Kept for saved sheets; it no longer changes how the day looks. */
   spaced: boolean;
   fill: string;
   entries: Engagement[];
@@ -140,9 +165,11 @@ export interface SheetContent {
   format: SheetFormat;
   /** The day whose entries are spaced out, or null on a sheet of past entries. */
   today: string | null;
+  /** When an entry was last added or changed, if any is known. */
+  updatedAt?: string | null;
 }
 
-/** A row of the grey box under the table. */
+/** A row of the box under the table. */
 export type BoxRow =
   /** A footer line, or the heading over the entries still to be scheduled, across the whole box. */
   | { kind: "wide"; id: string; cell: SheetCell }
@@ -153,6 +180,8 @@ export type BoxRow =
 
 export interface EngagementSheet {
   title: SheetCell;
+  /** "Updated Sat 12 Dec 2026, 9:40 AM", on the right of the title, or null when that isn't known. */
+  stamp: SheetCell | null;
   headings: SheetCell[];
   days: SheetDay[];
   /** Null when there is nothing to put under the table. */
@@ -168,6 +197,7 @@ export interface ResolvedRun {
   bold: boolean;
   italic: boolean;
   underline: boolean;
+  strike: boolean;
   font: SheetFont;
   size: number;
 }
@@ -178,15 +208,16 @@ export const halfPoints = (size: number): number => Math.max(3, Math.floor(size 
 export const fittedSize = (run: { size?: number }, base: CellBase): number =>
   run.size ? halfPoints(run.size * base.manual) : base.fit;
 
-/** The sheet is bold throughout unless someone turned that off. */
+/** Each cell is bold or not as its kind is, unless someone changed that. */
 export function resolveRun(run: RichRun, base: CellBase): ResolvedRun {
   return {
     text: run.text,
     color: run.color ?? base.color,
     highlight: run.highlight ?? null,
-    bold: run.bold ?? true,
+    bold: run.bold ?? base.bold ?? true,
     italic: run.italic ?? false,
     underline: run.underline ?? false,
+    strike: base.strike ?? false,
     font: run.font ?? "Calibri",
     size: fittedSize(run, base),
   };
@@ -247,35 +278,38 @@ function fieldText(entry: Engagement, field: keyof EngagementFormat): RichText {
   return field === "subject" ? subjectText(value) : richText(value);
 }
 
-function base(color: string, size: number, scale: number, manual: number, align: Alignment = "left"): CellBase {
-  return { color, size, fit: halfPoints(size * scale), manual, align };
+function base(color: string, size: number, scale: number, manual: number, align: Alignment = "left", bold = true): CellBase {
+  return { color, size, fit: halfPoints(size * scale), manual, align, ...(bold ? {} : { bold: false }) };
 }
+
+/** A cancelled meeting stays on the sheet, greyed and struck through, so that everyone knows. */
+const marked = (entry: Engagement, cellBase: CellBase): CellBase =>
+  entry.cancelledAt ? { ...cellBase, color: SHEET_COLOR.cancelled, strike: true } : cellBase;
 
 const subjectCell = (entry: Engagement, size: number, scale: Scale): SheetCell => ({
   key: `subject:${entry.id}`,
   label: "Subject",
   text: fieldText(entry, "subject"),
-  base: base(SUBJECT_COLOR[entry.tone], size, scale.text, scale.manual),
+  base: marked(entry, base(SUBJECT_COLOR[entry.tone], size, scale.text, scale.manual, "left", false)),
 });
 
 const venueCell = (entries: Engagement[], color: string, scale: Scale, align: Alignment): SheetCell => ({
   key: `venue:${entries.map((entry) => entry.id).join("+")}`,
   label: "Venue",
   text: fieldText(entries.find((entry) => entry.format?.venue) ?? entries[0], "venue"),
-  base: base(color, SHEET.smallSize, scale.text, scale.manual, align),
+  base: marked(entries[0], base(color, SHEET.smallSize, scale.text, scale.manual, align, false)),
 });
 
 const footerCell = (entry: Engagement, color: string, size: number, scale: Scale, align: Alignment): SheetCell => ({
   key: `subject:${entry.id}`,
   label: "Footer",
   text: fieldText(entry, "subject"),
-  base: base(color, size, scale.text, scale.manual, align),
+  base: base(color, size, scale.text, scale.manual, align, false),
 });
 
 function dayFill(iso: string): string {
   const weekday = weekdayIndex(iso);
-  if (weekday === 0 || weekday === 6) return SHEET_COLOR.weekend;
-  return weekday === 5 ? SHEET_COLOR.shaded : SHEET_COLOR.plain;
+  return weekday === 0 || weekday === 6 ? SHEET_COLOR.weekend : SHEET_COLOR.band;
 }
 
 export function buildDay(
@@ -292,48 +326,33 @@ export function buildDay(
   const written = saved ? readSheetDates(plainText(saved)) : [];
   const label = saved && written[0] === date && (!endDate || written[1] === endDate) ? saved : dayText(date, endDate);
 
-  // "08.12.2026 (Tue) 9 AM" fits on one line, set smaller; "05:00 PM" doesn't.
-  const firstTime = fieldText(first, "time");
-  const shared =
-    !endDate && entries.length === 1 && label.length === 1 && firstTime.length === 1 && Boolean(first.time) && first.time!.length <= 4;
-  const size = shared ? SHEET.smallSize : SHEET.entrySize;
-
-  const gap = spaced ? base(SUBJECT_COLOR.normal, SHEET.entrySize, scale.text, scale.manual) : null;
-  const lines: SheetLine[] = [];
-  // The line each entry is on.
-  const at: number[] = [];
-  entries.forEach((entry, index) => {
-    if (gap && index > 0) lines.push({ id: `gap:${entry.id}`, date: null, time: null, subject: null, venue: null, gap });
-    at.push(lines.length);
-    lines.push({
-      id: entry.id,
-      date: null,
-      time: {
-        key: `time:${entry.id}`,
-        label: "Time",
-        text: fieldText(entry, "time"),
-        base: base(SHEET_COLOR.time, size, scale.when, scale.manual),
-      },
-      subject: subjectCell(entry, SHEET.entrySize, scale),
+  // The date has a band of its own, across the page, and every meeting is on its own line under it.
+  const lines: SheetLine[] = [
+    {
+      id: "date",
+      date: { key: `day:${key}`, label: "Date", text: label, base: base(SHEET_COLOR.date, SHEET.entrySize, scale.when, scale.manual) },
+      time: null,
+      subject: null,
       venue: null,
       gap: null,
-    });
-  });
-  if (!first.time) lines[0].time = null;
-  else if (!shared) {
-    lines.unshift({ id: "date", date: null, time: null, subject: null, venue: null, gap: null });
-    at.forEach((line, index) => (at[index] = line + 1));
-  }
-  lines[0].date = { key: `day:${key}`, label: "Date", text: label, base: base(SHEET_COLOR.date, size, scale.when, scale.manual) };
-
-  // Each venue is beside its own meeting, never merged or centred over several. It may use the blank line under it.
-  entries.forEach((entry, index) => {
-    const from = at[index];
-    const to = at[index + 1] ?? lines.length;
-    lines[from].venue = { cell: venueCell([entry], SHEET_COLOR.venue, scale, "center"), span: to - from };
-  });
-  // A date on a line of its own has an empty venue cell.
-  if (at[0] > 0) lines[0].venue = { cell: null, span: at[0] };
+    },
+    ...entries.map(
+      (entry): SheetLine => ({
+        id: entry.id,
+        date: null,
+        time: {
+          key: `time:${entry.id}`,
+          label: "Time",
+          text: fieldText(entry, "time"),
+          base: marked(entry, base(SHEET_COLOR.time, SHEET.entrySize, scale.when, scale.manual)),
+        },
+        subject: subjectCell(entry, SHEET.entrySize, scale),
+        // Each venue is beside its own meeting, never merged over several.
+        venue: { cell: venueCell([entry], SHEET_COLOR.venue, scale, "left"), span: 1 },
+        gap: null,
+      })
+    ),
+  ];
   return { key, date, endDate, spaced, fill: format.fills[key] ?? dayFill(date), entries, lines, scale };
 }
 
@@ -361,12 +380,14 @@ export function sheetContent(
 ): SheetContent {
   const gone = (entry: Engagement) => (now ? isOver(entry, now) : isPast(entry, today));
   const current = withoutDuplicates(engagements.filter((entry) => !gone(entry)).sort(compareEngagements));
+  const updatedAt = engagements.reduce<string | null>((last, entry) => (!last || entry.updatedAt > last ? entry.updatedAt : last), null);
   return {
     days: groupByDate(current),
     unscheduled: current.filter((entry) => !entry.date && !entry.footer),
     footer: current.filter((entry) => entry.footer),
     format,
     today,
+    updatedAt,
   };
 }
 
@@ -385,7 +406,7 @@ function boxRows({ unscheduled, footer, format }: SheetContent, box: Scale): Box
     key: "unscheduled",
     label: "Heading",
     text: format.cells.unscheduled ?? richText(UNSCHEDULED_HEADING),
-    base: base(SHEET_COLOR.remark, SHEET.entrySize, box.text, box.manual),
+    base: base(SHEET_COLOR.heading, SHEET.headingSize, box.text, box.manual),
   };
   const notes = footer.filter((entry) => isFooterNote(entry.subject));
   return [
@@ -411,24 +432,42 @@ function boxRows({ unscheduled, footer, format }: SheetContent, box: Scale): Box
   ];
 }
 
-/** The grey box under the table at the given scale, or null when there is nothing to put in it. */
+/** The box under the table at the given scale, or null when there is nothing to put in it. */
 export function contentBox(content: SheetContent, scale: Scale): EngagementSheet["box"] {
   const rows = boxRows(content, scale);
   return rows.length > 0 ? { rows } : null;
 }
 
+/** "Updated Sat 12 Dec 2026, 9:40 AM", in the office's time zone. */
+export function updatedText(iso: string, timeZone: string = APP_TIMEZONE): string {
+  const at = new Date(iso);
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).format(at);
+  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit", hour12: true }).format(at);
+  return `Updated ${part({ weekday: "short" })} ${part({ day: "numeric", month: "short", year: "numeric" })}, ${time}`;
+}
+
 export function assembleSheet(content: SheetContent, scale?: SheetScale): EngagementSheet {
   const { days, format } = content;
   const { page, box, days: dayScales } = scale ?? { page: FULL_SCALE, box: FULL_SCALE, days: days.map(() => FULL_SCALE) };
-  const fixed = (key: string, label: string, text: string, color: string): SheetCell => ({
+  const fixed = (key: string, label: string, text: string, color: string, size: number): SheetCell => ({
     key,
     label,
     text: format.cells[key] ?? richText(text),
-    base: base(color, SHEET.headingSize, page.when, page.manual, "center"),
+    base: base(color, size, page.when, page.manual, "left"),
   });
   return {
-    title: fixed("title", "Title", SHEET_TITLE, SHEET_COLOR.header),
-    headings: SHEET.headings.map((heading, column) => fixed(`heading:${column}`, "Column heading", heading, SHEET_COLOR.heading)),
+    title: fixed("title", "Title", SHEET_TITLE, SHEET_COLOR.header, SHEET.titleSize),
+    stamp: content.updatedAt
+      ? {
+          key: "stamp",
+          label: "Updated",
+          text: richText(updatedText(content.updatedAt)),
+          base: base(SHEET_COLOR.stamp, SHEET.stampSize, page.when, page.manual, "right", false),
+        }
+      : null,
+    headings: SHEET.headings.map((heading, column) =>
+      fixed(`heading:${column}`, "Column heading", heading, SHEET_COLOR.heading, SHEET.headingSize)
+    ),
     days: days.map((_, index) => contentDay(content, index, dayScales[index])),
     box: contentBox(content, box),
     content,

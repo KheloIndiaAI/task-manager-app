@@ -52,7 +52,7 @@ function drawnRows(canvas: Canvas): [number, number] | null {
  */
 export async function engagementImage(sheet: EngagementSheet): Promise<Uint8Array<ArrayBuffer>> {
   const [{ getDocument, VerbosityLevel }, { createCanvas }] = await load();
-  const task = getDocument({ data: await engagementPdf(sheet), verbosity: VerbosityLevel.ERRORS });
+  const task = getDocument({ data: await engagementPdf(sheet, { pageNumbers: false }), verbosity: VerbosityLevel.ERRORS });
   try {
     const pdf = await task.promise;
     const pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, index) => pdf.getPage(index + 1)));
@@ -86,7 +86,7 @@ export async function engagementImage(sheet: EngagementSheet): Promise<Uint8Arra
     let width = IMAGE_WIDTH;
     let png = await draw(width);
     // The file grows with the number of pixels, so a width that much smaller is tried.
-    for (let tries = 0; png.length > MAX_BYTES && tries < 3; tries++) {
+    for (let tries = 0; png.length > MAX_BYTES && tries < 6; tries++) {
       width = Math.floor(width * Math.sqrt(MAX_BYTES / png.length) * 0.95);
       png = await draw(width);
     }

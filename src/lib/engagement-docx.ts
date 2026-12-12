@@ -14,7 +14,6 @@ import {
   TabStopType,
   TextRun,
   VerticalAlignTable,
-  VerticalMergeType,
   WidthType,
   type IBorderOptions,
 } from "docx";
@@ -36,10 +35,10 @@ const twips = (points: number) => Math.round(points * 20);
 const hex = (color: string) => color.slice(1);
 
 const NONE: IBorderOptions = { style: BorderStyle.NIL };
-const line = (color: string): IBorderOptions => ({ style: BorderStyle.SINGLE, size: 6, color: hex(color) });
-const COLUMN_LINE = line(SHEET_COLOR.columnLine);
-const ROW_LINE = line(SHEET_COLOR.rowLine);
-const VENUE_LINE = line(SHEET_COLOR.venueLine);
+const line = (color: string, eighths = 6): IBorderOptions => ({ style: BorderStyle.SINGLE, size: eighths, color: hex(color) });
+const HAIRLINE = line(SHEET_COLOR.hairline, 4);
+const HEAD_LINE = line(SHEET_COLOR.headLine);
+const NO_BORDERS = { top: NONE, bottom: NONE, left: NONE, right: NONE };
 
 const shading = (color: string) => ({ type: ShadingType.CLEAR, color: "auto", fill: hex(color) });
 /** The width of some of the columns, as they are for dates and times of this scale. */
@@ -55,7 +54,7 @@ const sides = (left: number, right: number) => ({
   right: twips(right),
 });
 const TEXT_SIDES = sides(SHEET.cellLeft, SHEET.cellRight);
-const VENUE_SIDES = sides(SHEET.venueSide, SHEET.venueSide);
+const VENUE_SIDES = sides(SHEET.venueSide, SHEET.cellRight);
 
 interface Spacing {
   keepNext?: boolean;
@@ -72,6 +71,7 @@ const textRuns = (runs: ResolvedRun[]) =>
         bold: run.bold,
         italics: run.italic,
         underline: run.underline ? {} : undefined,
+        strike: run.strike || undefined,
         shading: run.highlight ? shading(run.highlight) : undefined,
         font: run.font,
         size: run.size * 2,
@@ -107,70 +107,77 @@ function headerRow(sheet: EngagementSheet): TableRow {
       (heading, column) =>
         new TableCell({
           width: width(sheet.scale.page.when, column),
-          verticalAlign: VerticalAlignTable.CENTER,
-          margins: sides(0, 0),
-          shading: shading(SHEET_COLOR.header),
-          borders: { top: COLUMN_LINE, left: COLUMN_LINE, right: COLUMN_LINE, bottom: ROW_LINE },
-          children: cellParagraphs(heading, { keepNext: true }),
+          verticalAlign: VerticalAlignTable.BOTTOM,
+          margins: column === 2 ? VENUE_SIDES : TEXT_SIDES,
+          borders: { ...NO_BORDERS, bottom: HEAD_LINE },
+          children: cellParagraphs(heading, { keepNext: true, after: 3 }),
         })
     ),
   });
 }
 
+/** White space above a day's band, or above the box under the table. */
+const spacer = (height: number) =>
+  new TableRow({
+    cantSplit: true,
+    height: { value: Math.max(1, twips(height)), rule: HeightRule.EXACT },
+    children: [
+      new TableCell({
+        columnSpan: 3,
+        borders: NO_BORDERS,
+        margins: sides(0, 0),
+        children: [new Paragraph({ keepNext: true, spacing: { before: 0, after: 0, line: 20, lineRule: "exact" }, run: { size: 2 }, children: [] })],
+      }),
+    ],
+  });
+
 function dayRows(day: SheetDay): TableRow[] {
-  const when = day.lines[0].date!.base.fit;
-  const small = Math.min(...day.lines.map((item) => item.subject?.base.fit ?? when), when);
-  return day.lines.map((item, index) => {
-    const first = index === 0;
+  const { space, when } = day.scale;
+  let firstMeeting = true;
+  const rows = day.lines.map((item, index) => {
     const last = index === day.lines.length - 1;
     const keepNext = !last;
-    // Paragraph spacing, because Word miscolours the side borders next to a cell's own top margin.
-    const spaced = {
-      keepNext,
-      before: first ? SHEET.cellTop * day.scale.space : 0,
-      after: last ? SHEET.cellBottom * day.scale.space : 0,
-    };
-    const cell = { shading: shading(day.fill), margins: TEXT_SIDES };
-    const borders = {
-      top: first ? ROW_LINE : NONE,
-      bottom: last ? ROW_LINE : NONE,
-      left: COLUMN_LINE,
-      right: COLUMN_LINE,
-    };
-    // A venue that covers several lines is one merged cell, so its borders belong to the whole block.
-    const merged = !item.venue;
-    const venueEnd = index + (item.venue?.span ?? 1) === day.lines.length;
+    if (item.date) {
+      firstMeeting = true;
+      return new TableRow({
+        cantSplit: true,
+        children: [
+          new TableCell({
+            columnSpan: 3,
+            width: width(when, 0, 1, 2),
+            shading: shading(day.fill),
+            margins: TEXT_SIDES,
+            borders: NO_BORDERS,
+            children: cellParagraphs(item.date, { keepNext: true, before: SHEET.bandTop * space, after: SHEET.bandBottom * space }),
+          }),
+        ],
+      });
+    }
+    const spaced = { keepNext, before: SHEET.rowTop * space, after: SHEET.rowBottom * space };
+    const borders = { ...NO_BORDERS, top: firstMeeting ? NONE : HAIRLINE };
+    firstMeeting = false;
+    const small = item.subject?.base.fit ?? SHEET.entrySize;
     const venue = item.venue?.cell;
-
     return new TableRow({
       cantSplit: true,
       children: [
-        new TableCell({ ...cell, width: width(day.scale.when, 0), borders, children: paragraphs(whenRuns(item), small, spaced) }),
+        new TableCell({ width: width(when, 0), margins: TEXT_SIDES, borders, children: paragraphs(whenRuns(item), small, spaced) }),
         new TableCell({
-          ...cell,
-          width: width(day.scale.when, 1),
-          borders: { ...borders, right: VENUE_LINE },
-          // The blank line between two of today's entries is an empty line of the size of their text.
-          children: item.subject ? cellParagraphs(item.subject, spaced) : paragraphs([], item.gap?.fit ?? small, spaced),
+          width: width(when, 1),
+          margins: TEXT_SIDES,
+          borders,
+          children: item.subject ? cellParagraphs(item.subject, spaced) : paragraphs([], small, spaced),
         }),
         new TableCell({
-          ...cell,
+          width: width(when, 2),
           margins: VENUE_SIDES,
-          width: width(day.scale.when, 2),
-          verticalAlign: VerticalAlignTable.TOP,
-          verticalMerge: merged ? VerticalMergeType.CONTINUE : VerticalMergeType.RESTART,
-          borders: {
-            top: first ? VENUE_LINE : NONE,
-            bottom: last || (!merged && venueEnd) ? VENUE_LINE : NONE,
-            left: VENUE_LINE,
-            right: VENUE_LINE,
-          },
-          // The same space above as the meeting beside it has, so that the two start level.
-          children: venue ? cellParagraphs(venue, { keepNext, before: spaced.before }) : paragraphs([], small, { keepNext }),
+          borders: { ...borders, left: HAIRLINE },
+          children: venue ? cellParagraphs(venue, spaced) : paragraphs([], small, spaced),
         }),
       ],
     });
   });
+  return [spacer(SHEET.dayGap * space), ...rows];
 }
 
 /**
@@ -193,25 +200,28 @@ function noteParagraphs(cells: SheetCell[], spacing: Spacing): Paragraph[] {
   ];
 }
 
-/** Footer lines, entries waiting for a date and footer notes, in a grey box under the table. */
+/** Footer lines, entries waiting for a date and footer notes, in a box with a navy bar down its left side. */
 function boxRows({ box, scale }: EngagementSheet): TableRow[] {
   if (!box) return [];
-  const cell = { shading: shading(SHEET_COLOR.box) };
+  const { space, when } = scale.box;
   const last = box.rows.length - 1;
-  return box.rows.map((row, index) => {
+  const BAR: IBorderOptions = { style: BorderStyle.SINGLE, size: Math.round(SHEET.boxBar * 8), color: hex(SHEET_COLOR.header) };
+  const BOX_LINE = line(SHEET_COLOR.hairline);
+  const inset = sides(SHEET.boxBar + 8 - SHEET.boxBar, SHEET.cellRight);
+  const rows = box.rows.map((row, index) => {
     const spaced = {
       keepNext: index < last,
-      before: index === 0 ? SHEET.boxTop * scale.box.space : 0,
-      after: index === last ? SHEET.boxBottom * scale.box.space : 0,
+      before: (index === 0 ? SHEET.boxTop * space : 0) + space,
+      after: (index === last ? SHEET.boxBottom * space : 0) + space,
     };
     const borders = (left: boolean, right: boolean) => ({
-      top: index === 0 ? ROW_LINE : NONE,
-      bottom: index === last ? ROW_LINE : NONE,
-      left: left ? ROW_LINE : NONE,
-      right: right ? ROW_LINE : NONE,
+      top: index === 0 ? BOX_LINE : NONE,
+      bottom: index === last ? BOX_LINE : NONE,
+      left: left ? BAR : NONE,
+      right: right ? BOX_LINE : NONE,
     });
     const across = (children: Paragraph[]) => [
-      new TableCell({ ...cell, columnSpan: 3, width: width(scale.box.when, 0, 1, 2), margins: TEXT_SIDES, borders: borders(true, true), children }),
+      new TableCell({ columnSpan: 3, width: width(when, 0, 1, 2), margins: inset, borders: borders(true, true), children }),
     ];
     const children =
       row.kind === "wide"
@@ -220,16 +230,14 @@ function boxRows({ box, scale }: EngagementSheet): TableRow[] {
           ? across(noteParagraphs(row.cells, spaced))
           : [
               new TableCell({
-                ...cell,
                 columnSpan: 2,
-                width: width(scale.box.when, 0, 1),
-                margins: TEXT_SIDES,
+                width: width(when, 0, 1),
+                margins: inset,
                 borders: borders(true, false),
                 children: cellParagraphs(row.subject, spaced),
               }),
               new TableCell({
-                ...cell,
-                width: width(scale.box.when, 2),
+                width: width(when, 2),
                 margins: VENUE_SIDES,
                 borders: borders(false, true),
                 children: cellParagraphs(row.venue, spaced),
@@ -237,13 +245,31 @@ function boxRows({ box, scale }: EngagementSheet): TableRow[] {
             ];
     return new TableRow({ cantSplit: true, children });
   });
+  return [spacer(SHEET.boxGap * space), ...rows];
+}
+
+/** The title on the left and when the sheet was last updated on the right, over a navy rule. */
+function titleParagraph(sheet: EngagementSheet): Paragraph {
+  const [title] = resolveCell(sheet.title);
+  const stamp = sheet.stamp ? resolveCell(sheet.stamp)[0] : null;
+  return new Paragraph({
+    keepNext: true,
+    spacing: { before: 0, after: twips(SHEET.titleGap * sheet.scale.page.space) },
+    border: { bottom: { style: BorderStyle.SINGLE, size: Math.round(SHEET.titleRule * 8), color: hex(SHEET_COLOR.header), space: 2 } },
+    tabStops: [{ type: TabStopType.RIGHT, position: twips(TOTAL) }],
+    run: { size: SHEET.titleSize * 2 },
+    children: [
+      ...textRuns(title?.runs ?? []),
+      ...(stamp ? [new TextRun({ children: [new Tab()] }), ...textRuns(stamp.runs)] : []),
+    ],
+  });
 }
 
 export async function engagementDocx(sheet: EngagementSheet): Promise<Uint8Array<ArrayBuffer>> {
   const doc = new Document({
     title: "Engagement",
     creator: "Engage",
-    styles: { default: { document: { run: { font: "Calibri", size: SHEET.entrySize * 2, bold: true } } } },
+    styles: { default: { document: { run: { font: "Calibri", size: SHEET.entrySize * 2 } } } },
     sections: [
       {
         properties: {
@@ -253,7 +279,7 @@ export async function engagementDocx(sheet: EngagementSheet): Promise<Uint8Array
           },
         },
         children: [
-          ...cellParagraphs(sheet.title, { after: SHEET.titleGap * sheet.scale.page.space }),
+          titleParagraph(sheet),
           new Table({
             layout: TableLayoutType.FIXED,
             width: width(sheet.scale.page.when, 0, 1, 2),

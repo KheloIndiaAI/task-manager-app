@@ -105,7 +105,7 @@ describe("editCell", () => {
   });
 
   it("restores the default for a heading put back to its own words", () => {
-    expect(edit("title", richText("ENGAGEMENT"))).toEqual({ change: { entries: [], sheet: { cells: { title: null } } } });
+    expect(edit("title", richText("ENGAGEMENTS"))).toEqual({ change: { entries: [], sheet: { cells: { title: null } } } });
     expect(edit("title", richText("PROGRAMME"))).toMatchObject({ change: { sheet: { cells: { title: richText("PROGRAMME") } } } });
   });
 });

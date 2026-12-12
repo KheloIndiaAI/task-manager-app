@@ -122,7 +122,7 @@ export const readEditor = (editor: Editor): RichText =>
     })
   );
 
-export type SelectionLook = { [K in keyof Omit<ResolvedRun, "text">]: ResolvedRun[K] | null } & { align: Alignment | null };
+export type SelectionLook = { [K in keyof Omit<ResolvedRun, "text" | "strike">]: ResolvedRun[K] | null } & { align: Alignment | null };
 
 /** What the toolbar shows for the selected text. Null where the selection is mixed. */
 export function selectionLook({ selection, doc, storedMarks }: EditorState, base: CellBase): SelectionLook {

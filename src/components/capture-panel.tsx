@@ -210,7 +210,7 @@ export function CapturePanel() {
         className={`${field} min-h-20 resize-y text-base leading-6 sm:min-h-28 min-[960px]:min-h-40 min-[960px]:text-[15px]`}
       />
       <p id="capture-tip" className="-mt-1 text-xs leading-5 text-muted">
-        Start a line with <span className="font-semibold text-ink">Footer</span> to put it in the grey box at the bottom of the
+        Start a line with <span className="font-semibold text-ink">Footer</span> to put it in the box at the bottom of the
         sheet, worded as you type it.
       </p>
       <button type="button" className={`${btn.primary} min-h-11`} disabled={!text.trim() || adding} onClick={() => void add()}>

@@ -47,6 +47,8 @@ interface AppState {
   deleteEngagements: (engagements: Engagement[]) => void;
   /** Ticks meetings off as complete, which takes them off the sheet, or puts them back. One Undo reverses it. */
   completeEngagements: (engagements: Engagement[], done: boolean) => void;
+  /** Cancelled meetings stay on the sheet, struck through. */
+  cancelEngagements: (engagements: Engagement[], cancelled: boolean) => void;
   sheetFormat: SheetFormat;
   saveState: SaveState;
   canUndoSheet: boolean;
@@ -309,6 +311,15 @@ export function AppProvider({
       }
     };
 
+    const cancelEngagements = (list: Engagement[], cancelled: boolean) => {
+      const set = (cancelledAt: string | null) => ({ entries: list.map(({ id }) => ({ id, patch: { cancelledAt } })) });
+      saveSheet(set(cancelled ? new Date().toISOString() : null));
+      const what = list.length === 1 ? `“${list[0].subject}”` : `${list.length} meetings`;
+      show(cancelled ? `Cancelled ${what}. It stays on the sheet, struck through.` : `${what} is on again.`, () =>
+        saveSheet(set(cancelled ? null : new Date().toISOString()))
+      );
+    };
+
     return {
       patchTask,
       restoreTask,
@@ -375,6 +386,7 @@ export function AppProvider({
       deleteEngagement: (engagement: Engagement) => deleteEngagements([engagement]),
       deleteEngagements,
       completeEngagements,
+      cancelEngagements,
       saveSheet,
       undoStep: (step: SheetStep) => {
         changeSheet(step.undo);

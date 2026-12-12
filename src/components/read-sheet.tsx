@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { flushSync } from "react-dom";
 import { plainText } from "@/lib/rich-text";
@@ -8,7 +8,7 @@ import type { EngagementSheet, SheetCell } from "@/lib/engagement-sheet";
 import { peopleCount } from "@/lib/people";
 import type { Engagement } from "@/lib/types";
 import { PeopleMark } from "./people-mark";
-import { SheetTable } from "./sheet-table";
+import { SheetTable, SheetTitle } from "./sheet-table";
 import { baseStyle, SheetText } from "./sheet-text";
 
 /** True only while the browser is printing, when the sheet is enlarged to take up the whole page. */
@@ -97,9 +97,7 @@ export function ReadSheet({
         if ((event.key === "Enter" || event.key === " ") && open(event.target)) event.preventDefault();
       }}
     >
-      <div className="sheet-title" style={{ "--fit-space": sheet.scale.page.space } as CSSProperties}>
-        {draw(sheet.title)}
-      </div>
+      <SheetTitle sheet={sheet} draw={draw} />
       {sheet.days.length === 0 && !sheet.box ? <p className="py-6 text-center text-sm">Nothing upcoming.</p> : <SheetTable sheet={sheet} draw={draw} />}
     </div>
   );

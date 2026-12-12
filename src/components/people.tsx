@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { CalendarDays, Check, ChevronDown, CircleCheck, ClipboardPaste, Clock, Copy, Mail, MapPin, Pencil, Phone, Plus, UserPlus, Users, Video, X } from "lucide-react";
+import { Ban, CalendarDays, Check, ChevronDown, CircleCheck, ClipboardPaste, Clock, Copy, Mail, MapPin, Pencil, Phone, Plus, UserPlus, Users, Video, X } from "lucide-react";
 import { dayLabel } from "@/lib/engagement-sheet";
 import { linkService, shortLink, tidyLink } from "@/lib/link";
 import { directory, readNames, tidyPeople } from "@/lib/people";
@@ -92,6 +92,7 @@ export function MeetingPanel({
   onEditPeople,
   onEdit,
   onComplete,
+  onCancel,
 }: {
   entry: Engagement;
   onClose: () => void;
@@ -99,6 +100,8 @@ export function MeetingPanel({
   onEdit?: () => void;
   /** Ticks it off as complete, or puts it back when it already is. */
   onComplete?: (done: boolean) => void;
+  /** Cancels it, which strikes it through on the sheet, or takes that back. */
+  onCancel?: (cancelled: boolean) => void;
 }) {
   const contacts = entry.contacts ?? [];
   const attendees = entry.attendees ?? [];
@@ -155,11 +158,16 @@ export function MeetingPanel({
       )}
       {nobody && <p className="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">No link, contact or attendees added.</p>}
 
-      {(onEditPeople || onEdit || onComplete) && (
+      {(onEditPeople || onEdit || onComplete || onCancel) && (
         <div className={`${sheetFooter} flex flex-wrap gap-2`}>
           {onComplete && (
             <button type="button" className={`${entry.doneAt ? btn.secondary : btn.primary} min-h-11 max-sm:w-full`} onClick={() => onComplete(!entry.doneAt)}>
               <CircleCheck className="h-4 w-4" aria-hidden /> {entry.doneAt ? "Put back on the sheet" : "Mark complete"}
+            </button>
+          )}
+          {onCancel && (
+            <button type="button" className={`${btn.secondary} min-h-11 max-sm:flex-1`} onClick={() => onCancel(!entry.cancelledAt)}>
+              <Ban className="h-4 w-4" aria-hidden /> {entry.cancelledAt ? "Not cancelled after all" : "Cancel meeting"}
             </button>
           )}
           {onEditPeople && (

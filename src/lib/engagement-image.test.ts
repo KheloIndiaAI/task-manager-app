@@ -46,7 +46,7 @@ describe("engagementImage", () => {
   });
 
   it("continues a sheet too long for one page below it", { timeout: 60_000 }, async () => {
-    const { width, height } = await pixels(await render(150));
+    const { width, height } = await pixels(await render(60));
     expect(width).toBe(3840);
     expect(height).toBeGreaterThan(onePage);
   });

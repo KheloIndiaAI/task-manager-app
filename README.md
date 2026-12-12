@@ -35,11 +35,16 @@ What the sheet does on its own:
 
 - **Several days.** "26 to 30 Dec" is one entry, shown as 26.12.2026 (Sat) to 30.12.2026 (Wed). It stays
   on the sheet until its last day is over. Typing a second date into a day's label does the same.
-- **Footer.** A line that starts with the word *Footer* goes into the grey box at the bottom, worded as
+- **Footer.** A line that starts with the word *Footer* goes into the box at the bottom, worded as
   typed and without a date. Lines that start with a date, such as "22 Jan - Conclave", are set smaller
-  in blue, two to a row; other lines run across the box in black. "Footer" on a line of its own does
+  in navy, two to a row; other lines run across the box in dark ink. "Footer" on a line of its own does
   the same for the lines under it, up to an empty line.
-- **Today** has a blank line between its meetings. Other days don't.
+- **Look.** Calm and easy to read, and still clear printed in black and white: each day starts with a
+  pale band carrying its date (warm for weekends), every meeting has its own line with its time, subject
+  and venue level, and thin lines keep meetings apart. Meetings without a time come after the timed ones.
+- **Updated.** The top right shows when an entry was last added or changed, with the date and time.
+- **Cancelling.** Select a meeting and press Cancel meeting in the toolbar (or in the meeting panel). It
+  stays on the sheet, greyed and struck through, so everyone knows. Press it again to take it back.
 - **Completing.** Tick a meeting off (the tick that shows beside a row, the round tick on a phone's list,
   or Mark complete in the toolbar or the meeting panel) and it leaves the sheet, the PDF, Word and image.
   Undo brings it back, and so does Put back on the sheet under Completed or past entries.
@@ -49,8 +54,9 @@ What the sheet does on its own:
 - **Venues** sit beside their own meeting, level with it.
 - **Deleting.** Select text in a row, or several rows, and use the bin in the toolbar. Footer lines also
   have their own delete button.
-- **One page.** When everything doesn't fit, the text is made smaller from the bottom of the page up:
-  first the footer, then the last day, then the one above it, only as far up as needed.
+- **One page, then two.** The text is never made smaller than its normal size. When everything doesn't
+  fit, the space between days and meetings gets a little tighter; on a week too busy even for that, the
+  sheet goes on to a second page with the title and headings again, numbered "Page 1 of 2".
 - **Printing.** The Print button (or Ctrl+P) prints an A4 page without the browser's date, title, link
   and page number, and with room to spare the sheet is enlarged to fill the page: larger text, the date
   column widening with it, then taller days. The PDF, Word and image downloads aren't enlarged.
