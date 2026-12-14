@@ -14,9 +14,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
   try {
-    const { added, skipped } = await addFromText(parsed.data.text);
+    const { added, skipped, contacts } = await addFromText(parsed.data.text);
     after(() => recordSheet());
-    return NextResponse.json({ engagements: added, skipped }, { status: 201 });
+    return NextResponse.json({ engagements: added, skipped, contacts }, { status: 201 });
   } catch (err) {
     console.error("[engagements] reading text failed:", err);
     const error = err instanceof GroqError ? err.message : "Reading that didn't work. Try again in a moment.";

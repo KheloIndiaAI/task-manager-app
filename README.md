@@ -12,6 +12,9 @@ The sheet has three tabs, and the app reopens on the one last used:
 - **Edit** has the sheet and a panel to add from beside it (above it on a phone).
 - **History** shows the sheet of any earlier day, to read or print, and searches past meetings by
   subject, venue, date or person.
+- **Contacts** lists everyone saved from notes and meetings, searchable by name, number, email,
+  designation or meeting. Each number has a call link and a WhatsApp button, with a message about the
+  next meeting with that person already typed in, ready to change and send.
 
 **On a phone** the tabs are at the bottom of the screen. Meetings show as a list, with a button to call
 the contact in View and one to add people in Edit; tapping a meeting in Edit opens its form. A **Sheet**
@@ -23,7 +26,12 @@ In the Edit tab:
 1. **Add.** Type or paste a note, record one, or drop in an audio file. What is heard fills the text box
    so it can be checked first.
 2. **Add to sheet.** The AI picks out each meeting, call or trip with its date, time and venue, and adds
-   it to the sheet straight away. Undo takes it off again. Nothing else from the note is kept.
+   it to the sheet straight away. Undo takes it off again. The people the note names, with their phone
+   numbers, email addresses and designation ("+91 98765 43210 Anil Mehta, Joint Secretary. Will meet
+   tomorrow at 1030"), are noted as the meeting's contact and saved to Contacts. Only numbers and
+   addresses really in the note are kept, and one without a country code is taken to be Indian (+91).
+   The same number or email address is always the same contact: adding it again only adds what is new.
+   Nothing else from the note is kept.
 3. **Edit.** Select any text on the sheet to change or format it, including a date.
 4. **People and link.** Point at a meeting and press the person button, or select it and use the same
    button in the toolbar, to add a meeting link (Zoom, Meet, Teams, any web address), a contact (phone,

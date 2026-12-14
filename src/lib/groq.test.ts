@@ -92,3 +92,41 @@ it("splits a long transcript at sentence ends without losing words", () => {
   expect(parts.every((part) => part.length <= 300 && part.endsWith("."))).toBe(true);
   expect(parts.join(" ")).toBe(long);
 });
+
+describe("parseExtraction people", () => {
+  const note = "+91 98765 43210 Anil Mehta Retd IAS Advisor to State Govt\n\nHe will come and meet tomorrow at 1030";
+  const meeting = (people: unknown) => ({ subject: "Meeting with Anil Mehta", date: "2026-12-15", time: "10:30 AM", people });
+  const replyWith = (engagements: unknown[], people: unknown = []) => JSON.stringify({ summary: "", tasks: [], engagements, people });
+
+  it("keeps the people on their meeting, with the number in the note", () => {
+    const result = parseExtraction(
+      replyWith([meeting([{ name: "Anil Mehta", role: "Retd IAS, Advisor to State Govt", phones: ["+91 98765 43210"], emails: [] }])]),
+      note
+    );
+    expect(result?.engagements[0].people).toEqual([
+      { name: "Anil Mehta", role: "Retd IAS, Advisor to State Govt", phones: ["919876543210"], emails: [] },
+    ]);
+    expect(result?.people).toEqual([]);
+  });
+
+  it("drops a number or address the note doesn't have", () => {
+    const result = parseExtraction(
+      replyWith([meeting([{ name: "Anil Mehta", role: "", phones: ["98765 43210", "91234 56789"], emails: ["anil@example.com"] }])]),
+      note
+    );
+    expect(result?.engagements[0].people[0]).toMatchObject({ phones: ["919876543210"], emails: [] });
+  });
+
+  it("gives the only person the numbers and addresses the AI left out", () => {
+    const result = parseExtraction(replyWith([meeting([{ name: "Anil Mehta", role: "", phones: [], emails: [] }])]), `${note} anil.mehta@example.org`);
+    expect(result?.engagements[0].people[0]).toMatchObject({ phones: ["919876543210"], emails: ["anil.mehta@example.org"] });
+  });
+
+  it("reads people who belong to no meeting, and copes with a reply that has none", () => {
+    const result = parseExtraction(replyWith([], [{ name: "Ravi", role: "", phones: ["9876543210"], emails: [] }]), "Ravi 9876543210");
+    expect(result?.people).toEqual([{ name: "Ravi", role: "", phones: ["919876543210"], emails: [] }]);
+    const older = parseExtraction(JSON.stringify({ summary: "", tasks: [], engagements: [{ subject: "Lunch" }] }), "Lunch");
+    expect(older?.engagements[0].people).toEqual([]);
+    expect(older?.people).toEqual([]);
+  });
+});
