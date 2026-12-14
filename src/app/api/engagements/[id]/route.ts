@@ -1,5 +1,5 @@
 import { after, NextRequest, NextResponse } from "next/server";
-import { purgeEngagement, recordSheet, updateEngagement } from "@/lib/storage";
+import { purgeEngagement, recordSheet, rememberPeopleOf, updateEngagement } from "@/lib/storage";
 import { formatZodError, patchEngagementSchema } from "@/lib/validation";
 
 type Context = { params: Promise<{ id: string }> };
@@ -11,7 +11,9 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   if (!parsed.success) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
-  const engagement = await updateEngagement((await params).id, parsed.data);
+  const { id } = await params;
+  const engagement = await updateEngagement(id, parsed.data);
+  if (engagement) await rememberPeopleOf([{ id, patch: parsed.data }]);
   after(() => recordSheet());
   return engagement ? NextResponse.json({ engagement }) : notFound();
 }

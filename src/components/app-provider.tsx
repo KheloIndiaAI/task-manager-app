@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Contact } from "@/lib/contacts";
 import { clockAt, todayISO } from "@/lib/dates";
 import { applyToEngagements, invertChange, isOver, mergeSheet } from "@/lib/engagement-logic";
 import type { QuickAddResult } from "@/lib/quick-add";
@@ -40,7 +41,7 @@ interface AppState {
   purgeTask: (id: string) => Promise<void>;
   /** Adds what the AI finds in the text to the sheet. Throws with a message to show when it can't. */
   /** Also says how many were left out because they were on the sheet already. */
-  addFromText: (text: string) => Promise<{ added: Engagement[]; skipped: number }>;
+  addFromText: (text: string) => Promise<{ added: Engagement[]; skipped: number; contacts: Contact[] }>;
   addEngagement: (input: Partial<NewEngagement> & { subject: string }) => Promise<Engagement | null>;
   deleteEngagement: (engagement: Engagement) => void;
   /** As one change, so that one Undo brings them all back. */
@@ -352,9 +353,12 @@ export function AppProvider({
         }
       },
       addFromText: async (text: string) => {
-        const { engagements, skipped } = await api<{ engagements: Engagement[]; skipped: number }>("/api/engagements/extract", "POST", {
-          text,
-        });
+        const { engagements, skipped, contacts } = await api<{ engagements: Engagement[]; skipped: number; contacts: Contact[] }>(
+          "/api/engagements/extract",
+          "POST",
+          { text }
+        );
+        const saved = contacts.length > 0 ? `${contacts.length === 1 ? contacts[0].name : `${contacts.length} people`} saved to Contacts` : "";
         if (engagements.length > 0) {
           latestEngagements.current = [...latestEngagements.current, ...engagements];
           setAllEngagements(latestEngagements.current);
@@ -364,11 +368,11 @@ export function AppProvider({
           remember({ undo: set(new Date().toISOString()), redo: set(null) });
           const count = engagements.length;
           const already = skipped > 0 ? `. ${skipped} already on it ${skipped === 1 ? "was" : "were"} left out` : "";
-          show(`Added ${count} ${count === 1 ? "entry" : "entries"} to the sheet${already}`, () =>
+          show(`Added ${count} ${count === 1 ? "entry" : "entries"} to the sheet${already}${saved && `. ${saved}`}`, () =>
             saveSheet(set(new Date().toISOString()))
           );
-        }
-        return { added: engagements, skipped };
+        } else if (saved) show(saved);
+        return { added: engagements, skipped, contacts };
       },
       addEngagement: async (input: Partial<NewEngagement> & { subject: string }) => {
         try {

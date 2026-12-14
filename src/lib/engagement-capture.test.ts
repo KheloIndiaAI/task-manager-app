@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { addFromText, splitFooter } from "./engagement-capture";
-import { extractTasks, GroqError } from "./groq";
-import { listAllTasks, listEngagements, saveSheetChange } from "./storage";
+import { extractTasks, GroqError, type PersonDraft } from "./groq";
+import { listAllTasks, listContacts, listEngagements, saveSheetChange } from "./storage";
 
 vi.mock("./groq", async (original) => ({ ...(await original<typeof import("./groq")>()), extractTasks: vi.fn() }));
 
@@ -14,10 +14,11 @@ const draft = {
   tone: "normal" as const,
   sourceQuote: "ED Finance at 4",
   footer: false,
+  people: [] as PersonDraft[],
 };
 
 const found = (...engagements: (typeof draft)[]) =>
-  vi.mocked(extractTasks).mockResolvedValue({ summary: "", suggestions: [], engagements });
+  vi.mocked(extractTasks).mockResolvedValue({ summary: "", suggestions: [], engagements, people: [] });
 
 beforeEach(async () => {
   // Each test starts from an empty sheet.
@@ -33,19 +34,22 @@ it("adds what it finds straight to the sheet, and keeps nothing else", async () 
       { id: "s1", title: "Send the agenda", description: "", dueDate: null, priority: "low", urgency: "low", owners: [], sourceQuote: null, reason: null },
     ],
     engagements: [draft],
+    people: [],
   });
   const tasks = (await listAllTasks()).length;
   const { added, skipped } = await addFromText("ED Finance at 4 on the 9th, Shastri Bhawan. Send the agenda.");
   expect(added).toHaveLength(1);
   expect(skipped).toBe(0);
-  expect(added[0]).toMatchObject({ ...draft, noteId: null, deletedAt: null });
+  const { people, ...fields } = draft;
+  expect(added[0]).toMatchObject({ ...fields, contacts: people, noteId: null, deletedAt: null });
+  expect(added[0]).not.toHaveProperty("people");
   expect((await listEngagements()).some((entry) => entry.id === added[0].id)).toBe(true);
   expect((await listAllTasks()).length).toBe(tasks);
 });
 
 it("adds nothing when there is nothing to add", async () => {
   found();
-  expect(await addFromText("Buy milk")).toEqual({ added: [], skipped: 0 });
+  expect(await addFromText("Buy milk")).toEqual({ added: [], skipped: 0, contacts: [] });
 });
 
 it("passes on the AI's own explanation of a failure", async () => {
@@ -102,4 +106,31 @@ it("finds footer lines however they are written", () => {
     footer: ["Meeting with J&K Secy", "22 Jan - Conclave"],
     rest: "Meeting at 4",
   });
+});
+
+it("notes the people on their meeting and saves them to the contact book once", async () => {
+  const person = { name: "Anil Mehta", role: "Retd IAS, Advisor to State Govt", phones: ["919876543210"], emails: [] };
+  found({ ...draft, date: "2026-12-15", time: "10:30 AM", subject: "Meeting with Anil Mehta", venue: "", people: [person] });
+  const first = await addFromText("+91 98765 43210 Anil Mehta Retd IAS Advisor to State Govt. He will come and meet tomorrow at 1030");
+  expect(first.added[0].contacts).toEqual([{ name: "Anil Mehta", role: "Retd IAS, Advisor to State Govt", phone: "+91 98765 43210" }]);
+  expect(first.contacts).toHaveLength(1);
+  expect(first.contacts[0]).toMatchObject({ name: "Anil Mehta", phones: ["919876543210"], engagementIds: [first.added[0].id] });
+
+  // The same note again adds no meeting and no second contact.
+  const again = await addFromText("+91 98765 43210 Anil Mehta Retd IAS Advisor to State Govt. He will come and meet tomorrow at 1030");
+  expect(again).toMatchObject({ added: [], skipped: 1, contacts: [] });
+  const book = (await listContacts()).filter((contact) => contact.phones.includes("919876543210"));
+  expect(book).toHaveLength(1);
+});
+
+it("saves people who come with no meeting", async () => {
+  vi.mocked(extractTasks).mockResolvedValue({
+    summary: "",
+    suggestions: [],
+    engagements: [],
+    people: [{ name: "Priya Nair", role: "Director", phones: [], emails: ["priya@example.gov.in"] }],
+  });
+  const { added, contacts } = await addFromText("Priya Nair, Director, priya@example.gov.in");
+  expect(added).toEqual([]);
+  expect(contacts[0]).toMatchObject({ name: "Priya Nair", emails: ["priya@example.gov.in"], engagementIds: [] });
 });

@@ -1,4 +1,5 @@
 import { Redis } from "@upstash/redis";
+import { fromPerson, mergeContacts, type Contact, type ContactInput } from "./contacts";
 import { todayISO } from "./dates";
 import { mergeEngagement, mergeSheet, withoutDuplicates } from "./engagement-logic";
 import { snapshotOf } from "./history";
@@ -35,13 +36,14 @@ const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_U
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const redis = redisUrl && redisToken ? new Redis({ url: redisUrl, token: redisToken }) : null;
 
-type Kind = "task" | "push" | "engagement" | "sheet" | "history";
+type Kind = "task" | "push" | "engagement" | "sheet" | "history" | "contact";
 type Records = {
   task: Task;
   push: PushSubscriptionRecord;
   engagement: Engagement;
   sheet: SheetFormat & { id: string };
   history: SheetSnapshot;
+  contact: Contact;
 };
 type MemStore = { [K in Kind]: Map<string, Records[K]> };
 
@@ -52,7 +54,11 @@ const mem: MemStore = (globalForMem.__taskManagerStore ??= {
   engagement: new Map(),
   sheet: new Map(),
   history: new Map(),
+  contact: new Map(),
 });
+
+// A store made by an earlier version of this code, while the dev server kept running, lacks newer kinds.
+mem.contact ??= new Map();
 
 if (!redis) {
   console.warn("[storage] No Redis configured: using memory only, so data is lost on restart. See README.");
@@ -226,6 +232,57 @@ export async function saveSheetChange(change: SheetChange): Promise<void> {
     ...change.entries.map(({ id, patch }) => updateEngagement(id, patch)),
     change.sheet && updateSheetFormat(change.sheet),
   ]);
+  await rememberPeopleOf(change.entries);
+}
+
+/** The people given a number, an email address or a designation on a meeting go into the contact book too. */
+export async function rememberPeopleOf(entries: { id: string; patch: Partial<NewEngagement> }[]): Promise<void> {
+  const people = entries.flatMap(({ id, patch }) =>
+    [...(patch.contacts ?? []), ...(patch.attendees ?? [])]
+      .filter((person) => person.phone || person.email || person.role)
+      .map((person) => fromPerson(person, id))
+  );
+  if (people.length > 0) await saveContacts(people);
+}
+
+// ---- Contact book ----
+
+const upgradeContact = (raw: Contact): Contact => ({
+  ...raw,
+  role: raw.role ?? "",
+  phones: raw.phones ?? [],
+  emails: raw.emails ?? [],
+  engagementIds: raw.engagementIds ?? [],
+  deletedAt: raw.deletedAt ?? null,
+});
+
+/** Includes deleted contacts; callers that only want live ones use listContacts. */
+export async function listAllContacts(): Promise<Contact[]> {
+  return (await readAll("contact")).map(upgradeContact);
+}
+
+export async function listContacts(): Promise<Contact[]> {
+  return (await listAllContacts()).filter((contact) => !contact.deletedAt).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function getContact(id: string): Promise<Contact | null> {
+  const contact = await readOne("contact", id);
+  return contact ? upgradeContact(contact) : null;
+}
+
+/** Adds people to the book, or adds to what it already has on them. Returns those added or changed. */
+export async function saveContacts(inputs: ContactInput[]): Promise<Contact[]> {
+  const changed = mergeContacts(await listAllContacts(), inputs);
+  await writeMany("contact", changed);
+  return changed;
+}
+
+export async function updateContact(id: string, patch: Partial<Omit<Contact, "id" | "createdAt" | "updatedAt">>): Promise<Contact | null> {
+  const existing = await getContact(id);
+  if (!existing) return null;
+  const updated: Contact = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+  await writeMany("contact", [updated]);
+  return updated;
 }
 
 // ---- Each day's sheet ----

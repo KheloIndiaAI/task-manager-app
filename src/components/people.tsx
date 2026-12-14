@@ -1,15 +1,16 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Ban, CalendarDays, Check, ChevronDown, CircleCheck, ClipboardPaste, Clock, Copy, Mail, MapPin, Pencil, Phone, Plus, UserPlus, Users, Video, X } from "lucide-react";
+import { Ban, CalendarDays, Check, ChevronDown, CircleCheck, ClipboardPaste, Clock, Copy, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, UserPlus, Users, Video, X } from "lucide-react";
 import { dayLabel } from "@/lib/engagement-sheet";
 import { linkService, shortLink, tidyLink } from "@/lib/link";
+import { meetingMessage, whatsappLink } from "@/lib/contacts";
 import { directory, readNames, tidyPeople } from "@/lib/people";
 import type { Engagement, Person } from "@/lib/types";
 import { useApp } from "./app-provider";
 import { btn, field, Sheet, sheetFooter } from "./ui";
 
-function Avatar({ name }: { name: string }) {
+export function Avatar({ name }: { name: string }) {
   const hue = [...name.toLowerCase()].reduce((sum, letter) => sum + letter.charCodeAt(0) * 37, 0) % 360;
   const initials = name
     .split(/\s+/)
@@ -51,7 +52,25 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-function PersonCard({ person }: { person: Person }) {
+/** Opens WhatsApp with the number, and the message typed in ready to send. */
+export function WhatsAppButton({ phone, message, label }: { phone: string; message: string; label: string }) {
+  const href = whatsappLink(phone, message);
+  if (!href) return null;
+  return (
+    <a
+      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#128c4b]/40 px-2.5 text-sm font-medium text-[#0f7a41] transition-colors hover:bg-[#128c4b]/10 pointer-coarse:min-h-11"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={label}
+      title={label}
+    >
+      <MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp
+    </a>
+  );
+}
+
+function PersonCard({ person, entry }: { person: Person; entry?: Engagement }) {
   return (
     <li className="flex items-start gap-3 rounded-xl border border-line p-3">
       <Avatar name={person.name} />
@@ -71,6 +90,9 @@ function PersonCard({ person }: { person: Person }) {
           )}
         </div>
       </div>
+      {person.phone && (
+        <WhatsAppButton phone={person.phone} message={meetingMessage(person.name, entry)} label={`WhatsApp ${person.name} about this meeting`} />
+      )}
       <CopyButton text={asText(person)} label={`Copy ${person.name}'s details`} />
     </li>
   );
@@ -138,7 +160,7 @@ export function MeetingPanel({
           <h3 className="mb-2 text-sm font-semibold">Contact</h3>
           <ul className="space-y-2">
             {contacts.map((person, index) => (
-              <PersonCard key={index} person={person} />
+              <PersonCard key={index} person={person} entry={entry} />
             ))}
           </ul>
         </section>
@@ -151,7 +173,7 @@ export function MeetingPanel({
           </div>
           <ul className="space-y-2">
             {attendees.map((person, index) => (
-              <PersonCard key={index} person={person} />
+              <PersonCard key={index} person={person} entry={entry} />
             ))}
           </ul>
         </section>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTACT_LIMITS, normalizeEmail, normalizePhone } from "./contacts";
 import { isRealDate } from "./dates";
 import { LINK_LIMIT, tidyLink } from "./link";
 import { PERSON_LIMITS } from "./people";
@@ -160,6 +161,32 @@ export const sheetChangeSchema = z.object({
 export const captureSchema = z.object({
   text: z.string().trim().min(1, "there is nothing to read").max(60_000, "that is over 60,000 characters"),
 });
+
+const contactFields = {
+  name: z.string().trim().min(1, "a contact needs a name").max(CONTACT_LIMITS.name),
+  role: z.string().trim().max(CONTACT_LIMITS.role),
+  phones: z
+    .array(z.string().trim().max(40).refine((value) => normalizePhone(value) !== null, "must be a phone number such as +91 98765 43210"))
+    .max(CONTACT_LIMITS.phones)
+    .transform((list) => [...new Set(list.map((value) => normalizePhone(value)!))]),
+  emails: z
+    .array(z.string().trim().max(120).refine((value) => normalizeEmail(value) !== null, "must be an email address"))
+    .max(CONTACT_LIMITS.emails)
+    .transform((list) => [...new Set(list.map((value) => normalizeEmail(value)!))]),
+};
+
+/** Someone added to the contact book by hand. */
+export const createContactSchema = z.object({
+  name: contactFields.name,
+  role: contactFields.role.optional(),
+  phones: contactFields.phones.optional(),
+  emails: contactFields.emails.optional(),
+});
+
+export const patchContactSchema = z
+  .object({ ...contactFields, deletedAt: z.iso.datetime().nullable() })
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, { message: "no valid fields to update" });
 
 export const pushSubscriptionSchema = z.object({
   endpoint: z.string().url(),

@@ -98,12 +98,12 @@ export function CapturePanel() {
     setError("");
     setNotice("");
     try {
-      const { added, skipped } = await addFromText(text.trim());
-      if (added.length === 0 && skipped === 0) {
+      const { added, skipped, contacts } = await addFromText(text.trim());
+      if (added.length === 0 && skipped === 0 && contacts.length === 0) {
         setNotice("No meetings, calls or travel with a date were found in that, so nothing was added.");
         return;
       }
-      if (added.length === 0) setNotice("All of that is on the sheet already, so nothing new was added.");
+      if (added.length === 0 && skipped > 0) setNotice("All of that is on the sheet already, so nothing new was added.");
       setText("");
       await Promise.all(heard.map((session) => discardRecording(session).catch(() => {})));
       setHeard([]);

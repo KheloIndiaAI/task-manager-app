@@ -8,11 +8,14 @@ import {
   getTask,
   listAllEngagements,
   listAllTasks,
+  listContacts,
   listEngagements,
   listPushSubscriptions,
   listTasks,
   purgeEngagement,
   purgeTask,
+  saveSheetChange,
+  updateContact,
   savePushSubscription,
   updateEngagement,
   updateTask,
@@ -102,5 +105,21 @@ describe("push subscriptions", () => {
     expect(await listPushSubscriptions()).toHaveLength(1);
     expect(await deletePushSubscriptionByEndpoint(endpoint)).toBe(true);
     expect(await deletePushSubscriptionByEndpoint(endpoint)).toBe(false);
+  });
+});
+
+describe("contact book", () => {
+  it("saves people given a number on a meeting, once, and hides deleted ones", async () => {
+    const [meeting] = await createEngagements([blankEngagement("Review with Kavita Rao")]);
+    const kavita = { name: "Kavita Rao", role: "Director", phone: "91111 22222" };
+    await saveSheetChange({ entries: [{ id: meeting.id, patch: { contacts: [kavita], attendees: [{ name: "Name only" }] } }] });
+    await saveSheetChange({ entries: [{ id: meeting.id, patch: { contacts: [{ ...kavita, email: "kavita@example.org" }] } }] });
+    const saved = (await listContacts()).filter((contact) => contact.phones.includes("919111122222"));
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ name: "Kavita Rao", role: "Director", emails: ["kavita@example.org"], engagementIds: [meeting.id] });
+    expect((await listContacts()).some((contact) => contact.name === "Name only")).toBe(false);
+
+    await updateContact(saved[0].id, { deletedAt: new Date().toISOString() });
+    expect((await listContacts()).some((contact) => contact.id === saved[0].id)).toBe(false);
   });
 });

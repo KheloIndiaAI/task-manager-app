@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useRouter } from "next/navigation";
-import { Check, Download, Eye, FileText, History, ImageDown, LogOut, Pencil, Printer, UserPlus, X } from "lucide-react";
+import { BookUser, Check, Download, Eye, FileText, History, ImageDown, LogOut, Pencil, Printer, UserPlus, X } from "lucide-react";
 import { clockAt, type Clock } from "@/lib/dates";
 import { applyToEngagements, compareEngagements, isOver } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
@@ -18,6 +18,7 @@ import { Agenda } from "./agenda";
 import { useApp } from "./app-provider";
 import { CapturePanel } from "./capture-panel";
 import { EngagementDetails } from "./engagement-details";
+import { ContactsView } from "./contacts-view";
 import { HistoryView } from "./history-view";
 import { LayoutSwitch } from "./layout-switch";
 import { MeetingPanel, PeopleEditor } from "./people";
@@ -81,6 +82,7 @@ const TABS = [
   { id: "view", label: "View", icon: Eye },
   { id: "edit", label: "Edit", icon: Pencil },
   { id: "history", label: "History", icon: History },
+  { id: "contacts", label: "Contacts", icon: BookUser },
 ] as const;
 
 export function EngagementView() {
@@ -116,6 +118,7 @@ export function EngagementView() {
   const [downloading, setDownloading] = useState(false);
   const tab = useTab();
   const editingTab = tab === "edit";
+  const onSheetTab = tab === "view" || editingTab;
   // On a phone the meetings are a list unless the sheet is asked for. The sheet stays on the page for printing.
   const asList = useLayout() === "list";
   const sheetOnPhone = asList ? "max-sm:hidden print:block!" : "";
@@ -570,7 +573,7 @@ export function EngagementView() {
       className={`${sheetFonts} mx-auto flex flex-col gap-4 print:block print:max-w-none ${
         editingTab
           ? "max-w-[735px] min-[960px]:grid min-[960px]:max-w-none min-[960px]:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] min-[960px]:gap-x-6"
-          : tab === "view"
+          : tab === "view" || tab === "contacts"
             ? "max-w-[920px]"
             : "max-w-[735px] min-[960px]:max-w-none"
       }`}
@@ -598,7 +601,7 @@ export function EngagementView() {
                 </button>
               ))}
             </div>
-            {tab !== "history" && !isEmpty && (
+            {onSheetTab && !isEmpty && (
               <button type="button" className={`${btn.secondary} sm:hidden`} onClick={() => setDownloading(true)}>
                 <Download className="h-4 w-4" aria-hidden /> Share
               </button>
@@ -620,13 +623,14 @@ export function EngagementView() {
             )}
           </div>
         </div>
-        {tab !== "history" && !isEmpty && (
+        {onSheetTab && !isEmpty && (
           <div className="flex flex-wrap justify-end gap-2 max-sm:hidden">{files(`${btn.secondary}`)}</div>
         )}
         {tab === "view" && !isEmpty && <LayoutSwitch />}
       </header>
 
       {tab === "history" && <HistoryView />}
+      {tab === "contacts" && <ContactsView />}
 
       {/* Hidden rather than removed outside Edit, so that a note half typed or a recording is not lost. */}
       <div
@@ -785,7 +789,7 @@ export function EngagementView() {
         <EngagementDetails key={details.id} entry={details} onClose={() => setDetailsId(null)} />
       ) : (
         shown &&
-        tab !== "history" && (
+        onSheetTab && (
           <MeetingPanel
             entry={shown}
             onClose={() => setShownId(null)}

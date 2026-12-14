@@ -34,8 +34,8 @@ function remembered<T extends string>(key: string, options: readonly [T, ...T[]]
   };
 }
 
-export type Tab = "view" | "edit" | "history";
-export const { use: useTab, set: setTab } = remembered<Tab>("engage-tab", ["view", "edit", "history"]);
+export type Tab = "view" | "edit" | "history" | "contacts";
+export const { use: useTab, set: setTab } = remembered<Tab>("engage-tab", ["view", "edit", "history", "contacts"]);
 
 /** How a phone shows the meetings. Wider screens always show the sheet. */
 export type Layout = "list" | "sheet";
