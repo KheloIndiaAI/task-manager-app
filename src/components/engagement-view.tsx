@@ -18,6 +18,7 @@ import { Agenda } from "./agenda";
 import { useApp } from "./app-provider";
 import { CapturePanel } from "./capture-panel";
 import { EngagementDetails } from "./engagement-details";
+import { GlobalSearch } from "./global-search";
 import { ContactsView } from "./contacts-view";
 import { HistoryView } from "./history-view";
 import { LayoutSwitch } from "./layout-switch";
@@ -287,6 +288,7 @@ export function EngagementView() {
   const showTab = (next: Tab) => {
     if (next === tab) return;
     flushSync(close);
+    setShownId(null);
     setTab(next);
     window.scrollTo(0, 0);
   };
@@ -623,6 +625,14 @@ export function EngagementView() {
             )}
           </div>
         </div>
+        <GlobalSearch
+          onOpen={(item) => {
+            flushSync(close);
+            setDetailsId(null);
+            setPeopleId(null);
+            setShownId(item.id);
+          }}
+        />
         {onSheetTab && !isEmpty && (
           <div className="flex flex-wrap justify-end gap-2 max-sm:hidden">{files(`${btn.secondary}`)}</div>
         )}
@@ -788,8 +798,8 @@ export function EngagementView() {
       ) : details ? (
         <EngagementDetails key={details.id} entry={details} onClose={() => setDetailsId(null)} />
       ) : (
-        shown &&
-        onSheetTab && (
+        // Opened from the sheet, or from the search on any tab.
+        shown && (
           <MeetingPanel
             entry={shown}
             onClose={() => setShownId(null)}

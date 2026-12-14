@@ -62,7 +62,7 @@ export function buildHistory(snapshots: SheetSnapshot[], engagements: Engagement
 }
 
 /** Everything about a meeting that can be searched for, including how its date might be typed. */
-function haystack(entry: Engagement): string {
+export function haystack(entry: Engagement): string {
   const dates = [entry.date, entry.endDate].flatMap((date) =>
     date
       ? [
