@@ -121,7 +121,7 @@ export function EngagementView() {
   const onSheetTab = tab === "view" || editingTab;
   // On a phone the meetings are a list unless the sheet is asked for. The sheet stays on the page for printing.
   const asList = useLayout() === "list";
-  const sheetOnPhone = asList ? "max-sm:hidden print:block!" : "";
+  const sheetOnPhone = asList ? "hidden print:block!" : "";
   const [showPast, setShowPast] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; spot: Spot | null; ranging: boolean } | null>(null);
@@ -654,7 +654,7 @@ export function EngagementView() {
           ) : (
             <>
               {asList && (
-                <div className="no-print sm:hidden">
+                <div className="no-print">
                   <Agenda content={content} today={today} onOpen={(item) => setShownId(item.id)} onComplete={(item) => complete([item])} />
                 </div>
               )}
@@ -680,11 +680,11 @@ export function EngagementView() {
             </Empty>
           ) : (
             <>
-              <div className="no-print mb-3 sm:hidden">
+              <div className="no-print mb-3">
                 <LayoutSwitch onChange={() => flushSync(close)} />
               </div>
               {asList && (
-                <div className="no-print sm:hidden">
+                <div className="no-print">
                   <Agenda
                     content={content}
                     today={today}

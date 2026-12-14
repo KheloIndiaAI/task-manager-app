@@ -66,11 +66,11 @@ function DaySheet({
   return (
     <>
       {asList && (
-        <div className="no-print sm:hidden">
+        <div className="no-print">
           <Agenda content={sheetContent(entries, day.format, day.date)} today={today} marked={marked} onOpen={onOpen} />
         </div>
       )}
-      <div className={asList ? "max-sm:hidden print:block!" : ""}>
+      <div className={asList ? "hidden print:block!" : ""}>
         <ReadSheet sheet={sheet} entries={entries} marked={marked} onOpen={onOpen} />
       </div>
     </>

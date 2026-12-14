@@ -8,11 +8,11 @@ const OPTIONS = [
   { id: "sheet", label: "Sheet", icon: Table },
 ] as const;
 
-/** Phones only: a list that is easy to read, or the sheet as it prints. */
+/** A list that is easy to read, or the sheet as it prints. */
 export function LayoutSwitch({ onChange }: { onChange?: () => void }) {
   const layout = useLayout();
   return (
-    <div role="group" aria-label="Show as" className="inline-flex w-fit gap-1 rounded-xl border border-line bg-raised p-1 sm:hidden">
+    <div role="group" aria-label="Show as" className="inline-flex w-fit gap-1 rounded-xl border border-line bg-raised p-1">
       {OPTIONS.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
