@@ -32,7 +32,9 @@ In the Edit tab:
    addresses really in the note are kept, and one without a country code is taken to be Indian (+91).
    The same number or email address is always the same contact: adding it again only adds what is new.
    Nothing else from the note is kept.
-3. **Edit.** Select any text on the sheet to change or format it, including a date.
+3. **Edit.** Select any text on the sheet to change or format it, including a date. **Add meeting** (above the
+   sheet or list) types one in by hand instead. In the meeting form, Today and Tomorrow fill in the date,
+   a time such as "5 pm" is written as 05:00 PM, Enter saves, and closing it with changes asks first.
 4. **People and link.** Point at a meeting and press the person button, or select it and use the same
    button in the toolbar, to add a meeting link (Zoom, Meet, Teams, any web address), a contact (phone,
    email, designation) and attendees. The link becomes a Join button wherever the meeting opens. Several
