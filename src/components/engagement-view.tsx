@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { useRouter } from "next/navigation";
-import { BookUser, Check, Download, Eye, FileText, History, ImageDown, LogOut, Pencil, Printer, UserPlus, X } from "lucide-react";
+import { BookUser, Check, Download, Eye, FileText, History, ImageDown, LogOut, Pencil, Plus, Printer, UserPlus, X } from "lucide-react";
 import { clockAt, type Clock } from "@/lib/dates";
 import { applyToEngagements, compareEngagements, isOver } from "@/lib/engagement-logic";
 import { assembleSheet, EMPTY_FORMAT, groupByDate, resolveRun, sheetContent, type SheetCell } from "@/lib/engagement-sheet";
@@ -114,6 +114,7 @@ export function EngagementView() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [range, setRange] = useState<Range | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [shownId, setShownId] = useState<string | null>(null);
   const [peopleId, setPeopleId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -630,6 +631,7 @@ export function EngagementView() {
             flushSync(close);
             setDetailsId(null);
             setPeopleId(null);
+            setAdding(false);
             setShownId(item.id);
           }}
         />
@@ -687,11 +689,24 @@ export function EngagementView() {
                 <span className="hidden min-[960px]:inline">on the right</span> — meetings, calls and travel are picked out and
                 added here. Start a line with Footer to put it in the box at the bottom.
               </p>
+              <button type="button" className={`${btn.secondary} mt-3`} onClick={() => setAdding(true)}>
+                <Plus className="h-4 w-4" aria-hidden /> Add a meeting by hand
+              </button>
             </Empty>
           ) : (
             <>
-              <div className="no-print mb-3">
+              <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2">
                 <LayoutSwitch onChange={() => flushSync(close)} />
+                <button
+                  type="button"
+                  className={btn.secondary}
+                  onClick={() => {
+                    flushSync(close);
+                    setAdding(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" aria-hidden /> Add meeting
+                </button>
               </div>
               {asList && (
                 <div className="no-print">
@@ -797,6 +812,8 @@ export function EngagementView() {
         <PeopleEditor key={peopled.id} entry={peopled} onClose={() => setPeopleId(null)} />
       ) : details ? (
         <EngagementDetails key={details.id} entry={details} onClose={() => setDetailsId(null)} />
+      ) : adding ? (
+        <EngagementDetails onClose={() => setAdding(false)} />
       ) : (
         // Opened from the sheet, or from the search on any tab.
         shown && (
@@ -806,10 +823,8 @@ export function EngagementView() {
             onEditPeople={() => setPeopleId(shown.id)}
             onComplete={(done) => complete([shown], done)}
             onCancel={shown.footer ? undefined : (cancelled) => cancel([shown], cancelled)}
-            onEdit={() => {
-              setShownId(null);
-              setDetailsId(shown.id);
-            }}
+            // Closing the form comes back here, as closing the people does.
+            onEdit={() => setDetailsId(shown.id)}
           />
         )
       )}

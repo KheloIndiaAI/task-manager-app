@@ -168,3 +168,22 @@ export function invertChange(change: SheetChange, engagements: Engagement[], she
     sheet: { cells: before(sheet.cells, change.sheet?.cells), fills: before(sheet.fills, change.sheet?.fills) },
   };
 }
+
+const CLOCK = /^(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s*m\.?$/i;
+
+/**
+ * Writes a time typed by hand the way the sheet writes it: "5 pm" as "05:00 PM" and "10.30am - 12pm" as
+ * "10:30 AM - 12:00 PM". Anything else, such as "07:00 PM onwards" or "evening", is left as typed.
+ */
+export function tidyTime(raw: string): string {
+  const parts = raw.trim().split(/\s*(?:-|–|to)\s*/i);
+  if (parts.length > 2) return raw.trim();
+  const tidied = parts.map((part) => {
+    const match = CLOCK.exec(part);
+    if (!match) return null;
+    const [, hour, minute = "00", meridiem] = match;
+    if (Number(hour) < 1 || Number(hour) > 12 || Number(minute) > 59) return null;
+    return `${hour.padStart(2, "0")}:${minute} ${meridiem.toUpperCase()}M`;
+  });
+  return tidied.every((part) => part !== null) ? tidied.join(" - ") : raw.trim();
+}

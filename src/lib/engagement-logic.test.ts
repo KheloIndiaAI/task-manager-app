@@ -3,6 +3,7 @@ import {
   applyToEngagements,
   blankEngagement,
   compareEngagements,
+  tidyTime,
   invertChange,
   isOver,
   isPast,
@@ -164,5 +165,22 @@ describe("when a meeting is over", () => {
   it("stays for the day when it was added after it was over", () => {
     // Added at 2 PM in India for a meeting at 10 AM.
     expect(isOver(at("10:00 AM", { createdAt: "2026-12-09T08:30:00.000Z" }), now(15))).toBe(false);
+  });
+});
+
+describe("tidyTime", () => {
+  it("writes hand-typed times the way the sheet does", () => {
+    expect(tidyTime("5 pm")).toBe("05:00 PM");
+    expect(tidyTime("10.30am")).toBe("10:30 AM");
+    expect(tidyTime("11:00 a.m.")).toBe("11:00 AM");
+    expect(tidyTime("10am - 12pm")).toBe("10:00 AM - 12:00 PM");
+    expect(tidyTime("10:30 AM to 1 PM")).toBe("10:30 AM - 01:00 PM");
+  });
+  it("leaves anything else as typed", () => {
+    expect(tidyTime("07:00 PM onwards")).toBe("07:00 PM onwards");
+    expect(tidyTime("evening")).toBe("evening");
+    expect(tidyTime("1530")).toBe("1530");
+    expect(tidyTime("13 pm")).toBe("13 pm");
+    expect(tidyTime(" 04:00 PM ")).toBe("04:00 PM");
   });
 });

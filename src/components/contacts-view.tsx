@@ -49,7 +49,9 @@ const split = (text: string) =>
     .filter(Boolean);
 
 function ContactForm({ contact, onSaved, onClose }: { contact?: Contact; onSaved: () => void; onClose: () => void }) {
-  const [draft, setDraft] = useState(() => toDraft(contact));
+  const [initial] = useState(() => toDraft(contact));
+  const [draft, setDraft] = useState(initial);
+  const changed = (Object.keys(draft) as (keyof Draft)[]).some((key) => draft[key].trim() !== initial[key].trim());
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -59,6 +61,7 @@ function ContactForm({ contact, onSaved, onClose }: { contact?: Contact; onSaved
   };
 
   const save = async () => {
+    if (!draft.name.trim() || saving) return;
     setSaving(true);
     try {
       const body = { name: draft.name.trim(), role: draft.role.trim(), phones: split(draft.phones), emails: split(draft.emails) };
@@ -94,34 +97,52 @@ function ContactForm({ contact, onSaved, onClose }: { contact?: Contact; onSaved
   );
 
   return (
-    <Sheet title={contact ? "Edit contact" : "New contact"} onClose={onClose}>
-      <div className="space-y-4">
-        {row("name", "Name", "Full name", { maxLength: 100, "data-autofocus": true } as React.InputHTMLAttributes<HTMLInputElement>)}
-        {row("role", "Designation or organisation", "e.g. Joint Secretary, Finance", { maxLength: 120 })}
-        {row("phones", "Phone numbers", "+91 98765 43210, several with commas", { type: "tel", inputMode: "tel" })}
-        {row("emails", "Email addresses", "name@example.com, several with commas", { type: "text", inputMode: "email", autoCapitalize: "none" })}
-        <p className="text-xs text-muted">A number without a country code is taken to be Indian (+91).</p>
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-      </div>
-      <div className={`${sheetFooter} flex flex-wrap gap-2`}>
-        <button type="button" className={`${btn.primary} min-h-11 flex-1`} disabled={!draft.name.trim() || saving} onClick={save}>
-          Save
-        </button>
-        {contact &&
-          (confirming ? (
-            <button type="button" className={`${btn.danger} min-h-11`} disabled={saving} onClick={remove}>
-              <Trash2 className="h-4 w-4" aria-hidden /> Yes, delete
-            </button>
-          ) : (
-            <button type="button" className={`${btn.danger} min-h-11`} onClick={() => setConfirming(true)}>
-              <Trash2 className="h-4 w-4" aria-hidden /> Delete
-            </button>
-          ))}
-      </div>
+    <Sheet
+      title={contact ? "Edit contact" : "New contact"}
+      onClose={onClose}
+      canClose={() => !changed || window.confirm(contact ? "Discard the changes to this contact?" : "Discard this new contact?")}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <div className="space-y-4">
+          {row("name", "Name", "Full name", { maxLength: 100, "data-autofocus": true } as React.InputHTMLAttributes<HTMLInputElement>)}
+          {row("role", "Designation or organisation", "e.g. Joint Secretary, Finance", { maxLength: 120 })}
+          {row("phones", "Phone numbers", "+91 98765 43210, several with commas", { type: "tel", inputMode: "tel", autoComplete: "off" })}
+          {row("emails", "Email addresses", "name@example.com, several with commas", {
+            type: "text",
+            inputMode: "email",
+            autoCapitalize: "none",
+            autoCorrect: "off",
+            autoComplete: "off",
+            spellCheck: false,
+          })}
+          <p className="text-xs text-muted">A number without a country code is taken to be Indian (+91).</p>
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className={`${sheetFooter} flex flex-wrap gap-2`}>
+          <button type="submit" className={`${btn.primary} min-h-11 flex-1`} disabled={!draft.name.trim() || saving}>
+            {contact ? "Save" : "Add contact"}
+          </button>
+          {contact &&
+            (confirming ? (
+              <button type="button" className={`${btn.danger} min-h-11`} disabled={saving} onClick={remove}>
+                <Trash2 className="h-4 w-4" aria-hidden /> Yes, delete
+              </button>
+            ) : (
+              <button type="button" className={`${btn.danger} min-h-11`} onClick={() => setConfirming(true)}>
+                <Trash2 className="h-4 w-4" aria-hidden /> Delete
+              </button>
+            ))}
+        </div>
+      </form>
     </Sheet>
   );
 }

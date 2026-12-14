@@ -236,9 +236,15 @@ function PersonFields({
     if (!match) return onChange({ ...person, name });
     onChange({ ...person, name, role: person.role || match.role, phone: person.phone || match.phone, email: person.email || match.email });
   };
+  const keyboard = {
+    role: {},
+    phone: { inputMode: "tel", autoComplete: "off" },
+    email: { inputMode: "email", autoCapitalize: "none", autoCorrect: "off", autoComplete: "off", spellCheck: false },
+  } as const;
   const input = (key: "role" | "phone" | "email", placeholder: string, type = "text") => (
     <input
       type={type}
+      {...keyboard[key]}
       className={field}
       aria-label={`${label} ${key === "role" ? "designation or organisation" : key}`}
       placeholder={placeholder}
