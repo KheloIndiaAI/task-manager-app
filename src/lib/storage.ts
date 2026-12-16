@@ -4,6 +4,7 @@ import { todayISO } from "./dates";
 import { mergeEngagement, mergeSheet, withoutDuplicates } from "./engagement-logic";
 import { snapshotOf } from "./history";
 import { peopleCount } from "./people";
+import { missingStandingMeetings } from "./standing-meetings";
 import { blankTask } from "./task-logic";
 import type {
   Engagement,
@@ -169,7 +170,11 @@ export async function purgeTask(id: string): Promise<boolean> {
  * deleted, the way the Delete button does it, so they can't come back into view when one is edited.
  */
 export async function listAllEngagements(): Promise<Engagement[]> {
-  const all = (await readAll("engagement")).map(upgradeEngagement);
+  const saved = (await readAll("engagement")).map(upgradeEngagement);
+  // Weekly meetings put themselves on the sheet.
+  const weekly = missingStandingMeetings(new Set(saved.map((engagement) => engagement.id)));
+  await writeMany("engagement", weekly);
+  const all = [...saved, ...weekly];
   const live = all
     .filter((engagement) => !engagement.deletedAt)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

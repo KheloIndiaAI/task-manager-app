@@ -58,6 +58,9 @@ What the sheet does on its own:
 - **Completing.** Tick a meeting off (the tick that shows beside a row, the round tick on a phone's list,
   or Mark complete in the toolbar or the meeting panel) and it leaves the sheet, the PDF, Word and image.
   Undo brings it back, and so does Put back on the sheet under Completed or past entries.
+- **Weekly meetings** listed in `src/lib/standing-meetings.ts` put themselves on the sheet, one for each
+  week to their end date (League Committee, Wednesdays at 07:00 PM on VC, to 31 January 2027). Each can be
+  edited, ticked off or deleted like any other, and won't be added again.
 - **Ending.** A meeting leaves the sheet an hour after it ends: at the end of its time range, or when it
   starts if only a start is given ("07:00 PM onwards"). One with no time stays all day, and so does one
   added after it was already over. Everything stays in History, which keeps the whole day's sheet.
